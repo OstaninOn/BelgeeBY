@@ -24,9 +24,14 @@ import io.github.queryparams.overtakelink.link.EventLog;
  */
 public final class UpdateCheck {
     public static final String REPO = "queryParams/OvertakeLink";
+
+    public static final String OTA_REPO = "OstaninOn/bby-release-7294";
+
+    private static final String UPDATE_URL =
+            "https://raw.githubusercontent.com/" + OTA_REPO + "/main/version.json";
     /** GitHub без входа даёт 60 запросов в час с одного адреса — раз в 10 минут с запасом. */
     private static final long INTERVAL_MS = 10 * 60 * 1000L;
-    private static final String PREFS = "overtakelink";
+    private static final String PREFS = "belgeeby_updates";
 
     private static volatile boolean checking;
 
@@ -35,11 +40,19 @@ public final class UpdateCheck {
 
     /** Версия новее установленной или null. */
     public static String availableVersion(Context context) {
+        SharedPreferences p = prefs(context);
+
+        int remoteVersionCode = p.getInt("updateVersionCode", 0);
+
+        if (remoteVersionCode > BuildConfig.VERSION_CODE) {
+            return p.getString("updateVersion", null);
+        }
+
         return null;
     }
 
     public static String downloadUrl(Context context) {
-        return prefs(context).getString("updateUrl", "https://github.com/" + REPO + "/releases");
+        return "https://github.com/" + OTA_REPO + "/releases";
     }
 
     /** Прямая ссылка на APK новой версии или null (тогда — страница релиза). */
@@ -59,14 +72,16 @@ public final class UpdateCheck {
 
     /** В фоне; результат появится на экране при следующей перерисовке. */
     public static void maybeCheck(Context context) {
-        // Обновления отключены.
+        long lastCheck = prefs(context).getLong("updateCheckedAt", 0);
+
+        if (System.currentTimeMillis() - lastCheck >= INTERVAL_MS) {
+            start(context, null);
+        }
     }
 
     /** Проверка по кнопке — сразу, без интервала. */
     public static void checkNow(Context context, Result result) {
-        if (result != null) {
-            result.done(false);
-        }
+        start(context, result);
     }
 
     /** Кто ждёт результата идущей проверки (кнопка, нажатая во время автоматической, — тоже). */
@@ -105,48 +120,71 @@ public final class UpdateCheck {
 
     private static boolean check(Context context) {
         HttpURLConnection c = null;
+
         try {
-            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases?per_page=10").openConnection();
+            c = (HttpURLConnection) new URL(UPDATE_URL).openConnection();
+
             c.setConnectTimeout(10_000);
             c.setReadTimeout(10_000);
-            c.setRequestProperty("Accept", "application/vnd.github+json");
-            c.setRequestProperty("User-Agent", "OvertakeLink/" + BuildConfig.VERSION_NAME);
-            if (c.getResponseCode() != 200) {
-                EventLog.add("Обновление: GitHub ответил HTTP " + c.getResponseCode());
+            c.setUseCaches(false);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent",
+                    "BelgeeBY/" + BuildConfig.VERSION_NAME);
+
+            int responseCode = c.getResponseCode();
+
+            if (responseCode != 200) {
+                EventLog.add("BelgeeBY OTA: HTTP " + responseCode);
                 return false;
             }
-            JSONObject release = newest(new JSONArray(read(c.getInputStream())));
-            // Время — только после ответа GitHub: неудачная проверка (нет сети) повторится при следующем открытии.
-            prefs(context).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply();
-            if (release == null) {
+
+            JSONObject data = new JSONObject(read(c.getInputStream()));
+
+            boolean enabled = data.getBoolean("enabled");
+            int versionCode = data.getInt("versionCode");
+
+            if (!enabled || versionCode <= BuildConfig.VERSION_CODE) {
+                prefs(context).edit()
+                        .remove("updateVersionCode")
+                        .remove("updateVersion")
+                        .remove("updateApk")
+                        .remove("updateApkSha256")
+                        .remove("updateChangelog")
+                        .putLong("updateCheckedAt", System.currentTimeMillis())
+                        .apply();
+
                 return true;
             }
-            String version = release.getString("tag_name").replaceFirst("^v", "");
-            String apk = null;
-            String sha256 = null;
-            JSONArray assets = release.optJSONArray("assets");
-            for (int i = 0; assets != null && i < assets.length(); i++) {
-                JSONObject a = assets.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) {
-                    apk = a.optString("browser_download_url", null);
-                    String digest = a.optString("digest", "");
-                    sha256 = digest.startsWith("sha256:") ? digest.substring(7) : null;
-                    break;
-                }
+
+            String versionName = data.getString("versionName");
+            String apk = data.getString("apkUrl");
+            String sha256 = data.getString("sha256");
+            String changelog = data.optString("changelog", "");
+
+            if (versionName.trim().isEmpty()
+                    || !apk.matches("https://github\\.com/OstaninOn/bby-release-7294/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.apk")
+                    || !sha256.matches("[a-fA-F0-9]{64}")) {
+                EventLog.add("BelgeeBY OTA: некорректные данные обновления");
+                return false;
             }
+
             prefs(context).edit()
-                    .putString("updateVersion", version)
-                    .putString("updateUrl", release.optString("html_url", downloadUrl(context)))
+                    .putInt("updateVersionCode", versionCode)
+                    .putString("updateVersion", versionName)
                     .putString("updateApk", apk)
                     .putString("updateApkSha256", sha256)
+                    .putString("updateChangelog", changelog)
+                    .putLong("updateCheckedAt", System.currentTimeMillis())
                     .apply();
-            if (newer(version, BuildConfig.VERSION_NAME)) {
-                EventLog.add("Обновление: доступна версия " + version);
-            }
+
+            EventLog.add("BelgeeBY OTA: доступна версия " + versionName);
+
             return true;
+
         } catch (Exception e) {
-            EventLog.add("Обновление: проверить не удалось (" + e.getMessage() + ")");
+            EventLog.add("BelgeeBY OTA: ошибка проверки (" + e.getMessage() + ")");
             return false;
+
         } finally {
             if (c != null) {
                 c.disconnect();

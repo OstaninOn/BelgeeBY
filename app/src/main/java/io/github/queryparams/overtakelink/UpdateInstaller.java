@@ -186,11 +186,43 @@ final class UpdateInstaller {
     }
 
     private static void install(Context context, File apk) {
-        handedOver = true;
-        Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apk);
-        context.startActivity(new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            android.content.pm.PackageInfo info =
+                    context.getPackageManager()
+                            .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+
+            if (info == null
+                    || !context.getPackageName().equals(info.packageName)) {
+
+                apk.delete();
+
+                EventLog.add("BelgeeBY OTA: неверный идентификатор APK");
+
+                show(context.getString(R.string.ol_update_failed));
+                return;
+            }
+
+            Uri uri = FileProvider.getUriForFile(
+                    context,
+                    context.getPackageName() + ".fileprovider",
+                    apk
+            );
+
+            context.startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_ACTIVITY_NEW_TASK));
+
+            handedOver = true;
+
+        } catch (Exception e) {
+            handedOver = false;
+
+            EventLog.add("BelgeeBY OTA: ошибка установки ("
+                    + e.getMessage() + ")");
+
+            show(context.getString(R.string.ol_update_failed));
+        }
     }
 
     /** Файл версии готов: окно на экране — установщик сейчас, нет — когда вернётся. Главный поток. */
@@ -258,7 +290,7 @@ final class UpdateInstaller {
                 dir.mkdirs();
                 dmFile(apk).delete();
                 long id = dm.enqueue(new DownloadManager.Request(Uri.parse(url))
-                        .setTitle("OvertakeLink " + version)
+                        .setTitle("BelgeeBY " + version)
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                         .setDestinationInExternalFilesDir(app, null, "update/" + dmFile(apk).getName()));
                 if (id < 0) {
@@ -396,7 +428,7 @@ final class UpdateInstaller {
         new Thread(() -> {
             boolean ok;
             try {
-                ok = expected == null || expected.equalsIgnoreCase(sha256(apk));
+                ok = expected != null && expected.equalsIgnoreCase(sha256(apk));
             } catch (Exception e) {
                 ok = false;
             }
@@ -478,7 +510,7 @@ final class UpdateInstaller {
 
     private static String name(String version) {
         // Только безопасные символы: имя идёт и в путь загрузчика Android, где %XX раскрылось бы.
-        return "OvertakeLink-" + version.replaceAll("[^A-Za-z0-9._-]", "_") + ".apk";
+        return "BelgeeBY-" + version.replaceAll("[^A-Za-z0-9._-]", "_") + ".apk";
     }
 
     /** Файл — доступной сейчас версии (не установленной и не устаревшей). */
@@ -502,7 +534,7 @@ final class UpdateInstaller {
     }
 
     private static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences("overtakelink", Context.MODE_PRIVATE);
+        return context.getSharedPreferences("belgeeby_updates", Context.MODE_PRIVATE);
     }
 
     private static String sha256(File f) throws Exception {
@@ -560,7 +592,7 @@ final class UpdateInstaller {
                     }
                 }
             }
-            if (expectedSha256 != null && !hex(sha.digest()).equalsIgnoreCase(expectedSha256)) {
+            if (expectedSha256 == null || !hex(sha.digest()).equalsIgnoreCase(expectedSha256)) {
                 throw new IllegalStateException("контрольная сумма не совпала");
             }
             if (!part.renameTo(apk)) {

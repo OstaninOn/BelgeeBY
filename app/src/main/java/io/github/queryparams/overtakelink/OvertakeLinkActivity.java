@@ -84,7 +84,7 @@ public final class OvertakeLinkActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        //UpdateInstaller.cleanup(this);
+        UpdateInstaller.cleanup(this);
         super.onCreate(state);
         // Приняли эту версию условий — больше не показываем; изменились (Terms.VERSION) — спросят один раз заново.
         //termsSeen = Terms.accepted(this) || state != null && state.getBoolean("termsSeen");
@@ -270,14 +270,14 @@ public final class OvertakeLinkActivity extends Activity {
         if (GapService.selected(this) && !GapService.stoppedByUser(this) && GapService.state() == OvertakeLinkService.State.WAITING) {
             startForegroundService(new Intent(this, GapService.class).setAction(GapService.ACTION_START));
         }
-       // UpdateCheck.maybeCheck(this);
+        UpdateCheck.maybeCheck(this);
         ui.post(refresh);
-        //UpdateInstaller.visible(this, true);
+        UpdateInstaller.visible(this, true);
     }
 
     @Override
     protected void onPause() {
-        //UpdateInstaller.visible(this, false);
+        UpdateInstaller.visible(this, false);
         ui.removeCallbacks(refresh);
         super.onPause();
     }
@@ -328,19 +328,23 @@ public final class OvertakeLinkActivity extends Activity {
     // ---------- Статус ----------
 
     private void renderStatus() {
-//        String update = UpdateCheck.availableVersion(this);
-//        if (update != null) {
-//            LinearLayout u = card();
-//            u.addView(text(getString(R.string.ol_update_available, update), 16, TEXT, true));
-//            u.addView(text(getString(R.string.ol_update_note), 13, MUTED, false));
-//            Button get = button(UpdateInstaller.label(this), true, null);
-//            UpdateInstaller.Progress progress = state -> get.setText(state == null ? UpdateInstaller.label(this) : state);
-//            // Загрузка идёт (экран перерисовали или открыли заново) — ход показывает эта кнопка.
-//            UpdateInstaller.attach(progress);
-//            get.setOnClickListener(v -> UpdateInstaller.start(this, progress));
-//            u.addView(get);
-//            content.addView(u, cardLp());
-//        }
+        String update = UpdateCheck.availableVersion(this);
+        if (update != null) {
+            LinearLayout u = card();
+            u.addView(text("Доступна новая версия BelgeeBY " + update, 16, TEXT, true));
+            u.addView(text(getString(R.string.ol_update_note), 13, MUTED, false));
+
+            Button get = button(UpdateInstaller.label(this), true, null);
+
+            UpdateInstaller.Progress progress = state ->
+                    get.setText(state == null ? UpdateInstaller.label(this) : state);
+
+            UpdateInstaller.attach(progress);
+            get.setOnClickListener(v -> UpdateInstaller.start(this, progress));
+
+            u.addView(get);
+            content.addView(u, cardLp());
+        }
         boolean gap = GapService.selected(this);
         OvertakeLinkService.State st = gap ? GapService.state() : OvertakeLinkService.state();
         LinearLayout card = card();
@@ -488,8 +492,7 @@ public final class OvertakeLinkActivity extends Activity {
     private String screenSignature() {
         StringBuilder sb = new StringBuilder(OvertakeLinkService.state().name()).append('|').append(OvertakeLinkService.detail(this))
                 .append('|').append(GapService.state().name()).append('|').append(GapService.detail(this))
-                //.append('|').append(UpdateCheck.availableVersion(this)).append('|').append(aaServerUp).append('|');
-                .append('|').append(aaServerUp).append('|');
+                .append('|').append(UpdateCheck.availableVersion(this)).append('|').append(aaServerUp).append('|');
         for (Check c : checks()) {
             sb.append(c.ok ? '1' : '0');
         }
@@ -928,28 +931,42 @@ public final class OvertakeLinkActivity extends Activity {
     // ---------- Настройки ----------
 
     private void renderSettings() {
-//        LinearLayout launch = card();
-//        launch.addView(text(getString(R.string.ol_launch), 16, TEXT, true));
-//        launch.addView(text("OvertakeLink " + com.andrerinas.openheadunit.BuildConfig.VERSION_NAME + " · github.com/" + UpdateCheck.REPO, 12, MUTED, false));
-//        launch.addView(text(getString(R.string.ol_launch_risk), 12, MUTED, false));
-//        launch.addView(text(getString(R.string.ol_launch_auto), 13, MUTED, false));
-//        Button check = button(getString(R.string.ol_update_check), false, null);
-//        check.setOnClickListener(v -> {
-//            check.setText(R.string.ol_update_checking);
-//            UpdateCheck.checkNow(this, ok -> {
-//                check.setText(R.string.ol_update_check);
-//                String update = UpdateCheck.availableVersion(this);
-//                if (update != null) {
-//                    show("status");
-//                } else {
-//                    ToastUtils.showToast(this, ok ? getString(R.string.ol_update_latest, com.andrerinas.openheadunit.BuildConfig.VERSION_NAME)
-//                            : getString(R.string.ol_update_check_failed), Toast.LENGTH_LONG, true);
-//                }
-//            });
-//        });
-//        launch.addView(check);
-//        launch.addView(button(getString(R.string.ol_setup_again), false, v -> { setupStep = 0; show("setup"); }));
-//        content.addView(launch, cardLp());
+        LinearLayout launch = card();
+
+        launch.addView(text("Обновление приложения", 16, TEXT, true));
+
+        launch.addView(text(
+                "Текущая версия: " + com.andrerinas.openheadunit.BuildConfig.VERSION_NAME,
+                13, MUTED, false));
+
+        Button check = button("Проверить обновления", false, null);
+
+        check.setOnClickListener(v -> {
+            check.setEnabled(false);
+            check.setText("Проверяем обновления...");
+
+            UpdateCheck.checkNow(this, ok -> {
+                check.setEnabled(true);
+                check.setText("Проверить обновления");
+
+                String update = UpdateCheck.availableVersion(this);
+
+                if (!ok) {
+                    ToastUtils.showToast(this,
+                            "Не удалось проверить обновления",
+                            Toast.LENGTH_LONG, true);
+                } else if (update != null) {
+                    show("status");
+                } else {
+                    ToastUtils.showToast(this,
+                            "У вас установлена актуальная версия",
+                            Toast.LENGTH_LONG, true);
+                }
+            });
+        });
+
+        launch.addView(check);
+        content.addView(launch, cardLp());
 
         LinearLayout aa = card();
         aa.addView(text("Android Auto", 16, TEXT, true));
