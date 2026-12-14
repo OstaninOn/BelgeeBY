@@ -255,6 +255,16 @@ public final class OvertakeLinkService extends Service implements LinkSession.Ho
     }
 
     public static Notification notification(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) {
+            nm.createNotificationChannel(
+                    new NotificationChannel(
+                            CHANNEL,
+                            "BelgeeBY",
+                            NotificationManager.IMPORTANCE_LOW
+                    )
+            );
+        }
         // Уведомление общее с приёмником AA: пока работает вывод в GAP Smart Tool — показывать его, а не кабельное.
         if (GapService.state() != State.WAITING) {
             return GapService.notification(c);

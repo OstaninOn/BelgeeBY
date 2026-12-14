@@ -90,7 +90,7 @@ android {
         // installs, testers) and existing users just get a normal update. Only the display name
         // changed to Open Headunit. The code package and namespace stay openheadunit, so the
         // applicationId deliberately differs from the namespace, like com.google.talk for Hangouts.
-        applicationId = "by.belgeeby.app"
+        applicationId = "by.belgeeby.v2"
         // OvertakeLink: окно на виртуальном дисплее машины (createWindowContext) и служба с микрофоном — Android 11+.
         minSdk = 30
         targetSdk = 36

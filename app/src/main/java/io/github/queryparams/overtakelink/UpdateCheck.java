@@ -26,6 +26,7 @@ public final class UpdateCheck {
     public static final String REPO = "queryParams/OvertakeLink";
 
     public static final String OTA_REPO = "OstaninOn/bby-release-7294";
+    private static final boolean OTA_ENABLED = false;
 
     private static final String UPDATE_URL =
             "https://raw.githubusercontent.com/" + OTA_REPO + "/main/version.json";
@@ -40,6 +41,7 @@ public final class UpdateCheck {
 
     /** Версия новее установленной или null. */
     public static String availableVersion(Context context) {
+        if (!OTA_ENABLED) return null;
         SharedPreferences p = prefs(context);
 
         int remoteVersionCode = p.getInt("updateVersionCode", 0);
@@ -88,6 +90,12 @@ public final class UpdateCheck {
     private static final java.util.List<Result> waiting = new java.util.ArrayList<>();
 
     private static void start(Context context, Result result) {
+        if (!OTA_ENABLED) {
+            if (result != null) {
+                result.done(false);
+            }
+            return;
+        }
         synchronized (waiting) {
             if (result != null) {
                 waiting.add(result);

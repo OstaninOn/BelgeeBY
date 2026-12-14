@@ -51,7 +51,7 @@
         android:required="false" />
 
     <permission
-        android:name="by.belgeeby.app.permission.NAVIGATION_UPDATE"
+        android:name="by.belgeeby.v2.permission.NAVIGATION_UPDATE"
         android:protectionLevel="signature" />
 
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -111,7 +111,7 @@
         android:name=".App"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="BelgeeBY"
+        android:label="BelgeeBY V2"
         android:largeHeap="true"
         android:supportsRtl="true"
         tools:ignore="GoogleAppIndexingWarning">
@@ -473,7 +473,7 @@
             android:name="io.github.queryparams.overtakelink.OvertakeLinkActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:label="BelgeeBY"
+            android:label="BelgeeBY V2"
             android:theme="@style/OlTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
