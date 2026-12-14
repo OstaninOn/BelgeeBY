@@ -17,10 +17,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
-import com.andrerinas.openheadunit.App
-import com.andrerinas.openheadunit.aap.AapProjectionActivity
 import com.andrerinas.openheadunit.aap.AapService
-import com.andrerinas.openheadunit.main.MainActivity
 import com.andrerinas.openheadunit.main.HomeFragment
 import io.github.queryparams.overtakelink.OvertakeLinkService
 import io.github.queryparams.overtakelink.OvertakeLinkActivity
@@ -159,34 +156,35 @@ class PhonePreviewActivity : Activity() {
 
     private fun openAndroidAuto() {
         if (!foreground || !localOnly()) return
-        val commManager = App.provide(this).commManager
+
         try {
-            when {
-                // Returning to the phone preview does not necessarily end Self Mode.
-                // Reopen only a verified local session using the same intent as MainActivity.
-                commManager.isConnected && commManager.isLoopbackSession -> {
-                    if (!localOnly()) return
+            AndroidAutoBridge.openPreview(
+                activity = this,
+                isLocal = { foreground && localOnly() },
+                requestPreview = {
                     requestAndroidAutoPreview()
-                    startActivity(AapProjectionActivity.intent(this).apply {
-                        putExtra(AapProjectionActivity.EXTRA_FOCUS, true)
-                        addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    })
-                }
-                commManager.isBusy -> {
-                    // Never restart or disconnect an unknown or external session.
+                },
+                onBusy = {
                     launcher.openMenu()
-                    ToastUtils.showToast(this, "Android Auto подключается или занят другим сеансом", Toast.LENGTH_SHORT, force = true)
+
+                    ToastUtils.showToast(
+                        this,
+                        "Android Auto подключается или занят другим сеансом",
+                        Toast.LENGTH_SHORT,
+                        force = true
+                    )
                 }
-                else -> {
-                    // A finished session can be started again through the normal Self Mode flow.
-                    requestAndroidAutoPreview()
-                    startActivity(Intent(this, MainActivity::class.java).setAction(AapService.ACTION_START_SELF_MODE))
-                }
-            }
+            )
         } catch (_: Exception) {
             cancelAndroidAutoPreview()
             launcher.openMenu()
-            ToastUtils.showToast(this, "Не удалось открыть локальный Android Auto", Toast.LENGTH_LONG, force = true)
+
+            ToastUtils.showToast(
+                this,
+                "Не удалось открыть локальный Android Auto",
+                Toast.LENGTH_LONG,
+                force = true
+            )
         }
     }
 
