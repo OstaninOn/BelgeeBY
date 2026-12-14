@@ -1,6 +1,6 @@
 package com.andrerinas.openheadunit.aap
 
-import io.github.queryparams.overtakelink.OvertakeLinkService
+import by.belgeeby.linkbridge.BelgeeLinkService
 import com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl
 import com.andrerinas.openheadunit.connection.SettingsRestartRecovery
 import android.Manifest
@@ -382,7 +382,7 @@ class AapService : Service() {
     /** Stop an owned local preview, never a USB or external wireless session. */
     fun stopPhonePreviewSession() {
         if (isDestroying || phonePreviewStopping ||
-            io.github.queryparams.overtakelink.car.CarScreen.current() != null ||
+            by.belgeeby.linkbridge.car.CarScreen.current() != null ||
             (commManager.isBusy && !commManager.isLoopbackSession)) return
 
         phonePreviewStopping = true
@@ -398,7 +398,7 @@ class AapService : Service() {
             if (isDestroying || instance !== this@AapService ||
                 commManager.connectionState.value !== endingState || commManager.isBusy ||
                 selfLauncherManager.isActive ||
-                io.github.queryparams.overtakelink.car.CarScreen.current() != null) {
+                by.belgeeby.linkbridge.car.CarScreen.current() != null) {
                 phonePreviewStopping = false
                 return@launch
             }
@@ -753,8 +753,8 @@ class AapService : Service() {
             // OvertakeLink: это телефон, а не головное устройство. Погасший экран, зарядка и прочие
             // «сигналы зажигания» здесь ничего не говорят о машине; сон экрана останавливал бы
             // видео AA и закрывал микрофон.
-            if (io.github.queryparams.overtakelink.car.CarScreen.current() != null && action != Intent.ACTION_SHUTDOWN) {
-                AppLog.i("WakeDetect: $action ignored, OvertakeLink runs the car screen")
+            if (by.belgeeby.linkbridge.car.CarScreen.current() != null && action != Intent.ACTION_SHUTDOWN) {
+                AppLog.i("WakeDetect: $action ignored, BelgeeBY runs the car screen")
                 return
             }
 
@@ -1025,7 +1025,7 @@ class AapService : Service() {
                 AppLog.i("WakeDetect: connection active, but PiP is active. Skipping return to full screen.")
                 return
             }
-            if (io.github.queryparams.overtakelink.car.CarScreen.current() != null) {
+            if (by.belgeeby.linkbridge.car.CarScreen.current() != null) {
                 AppLog.i("WakeDetect: connection active, the projection is on the car screen")
                 return
             }
@@ -1118,7 +1118,7 @@ class AapService : Service() {
         }
 
         return try {
-            startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification(), mask)
+            startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification(), mask)
             AppLog.i("AapService: claimed the microphone foreground-service type for this capture")
             true
         } catch (e: Exception) {
@@ -1133,7 +1133,7 @@ class AapService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
 
         try {
-            startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification(),
+            startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification(),
                 ForegroundServiceTypePolicy.baseTypeMask(Build.VERSION.SDK_INT))
         } catch (e: Exception) {
             // Nothing to do about it and nothing depends on it: the service stays foreground with
@@ -1151,10 +1151,10 @@ class AapService : Service() {
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification(),
+                startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification(),
                     ForegroundServiceTypePolicy.baseTypeMask(Build.VERSION.SDK_INT))
             } else {
-                startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification())
+                startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification())
             }
         } catch (e: Exception) {
             AppLog.e("ForegroundServiceStartNotAllowedException/Exception caught in onCreate: ${e.message}", e)
@@ -1504,8 +1504,8 @@ class AapService : Service() {
      */
     private fun launchAapProjectionActivity(allowNotificationFallback: Boolean = true): Boolean {
         // OvertakeLink: проекция идёт на экран машины, свой экран проекции на телефоне не поднимаем.
-        if (io.github.queryparams.overtakelink.car.CarScreen.current() != null) {
-            AppLog.i("AapService: OvertakeLink shows the projection on the car screen, the activity is not raised")
+        if (by.belgeeby.linkbridge.car.CarScreen.current() != null) {
+            AppLog.i("AapService: BelgeeBY shows the projection on the car screen, the activity is not raised")
             return true
         }
         if (App.isPiPActive) {
@@ -3118,10 +3118,10 @@ class AapService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification(),
+                startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification(),
                     ForegroundServiceTypePolicy.baseTypeMask(Build.VERSION.SDK_INT))
             } else {
-                startForeground(OvertakeLinkService.NOTIFICATION_ID, createNotification())
+                startForeground(BelgeeLinkService.NOTIFICATION_ID, createNotification())
             }
         } catch (e: Exception) {
             AppLog.e("ForegroundServiceStartNotAllowedException/Exception caught in onStartCommand: ${e.message}", e)
@@ -3608,11 +3608,11 @@ class AapService : Service() {
     // -------------------------------------------------------------------------
 
     // OvertakeLink: то же уведомление и под тем же номером, что у службы OvertakeLink, — в шторке одно, без «Open Headunit».
-    private fun createNotification(): Notification = OvertakeLinkService.notification(this)
+    private fun createNotification(): Notification = BelgeeLinkService.notification(this)
 
     private fun updateNotification() {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(OvertakeLinkService.NOTIFICATION_ID, createNotification())
+        notificationManager.notify(BelgeeLinkService.NOTIFICATION_ID, createNotification())
     }
 
     /**

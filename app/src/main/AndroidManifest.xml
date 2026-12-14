@@ -51,7 +51,7 @@
         android:required="false" />
 
     <permission
-        android:name="by.belgeeby.v2.permission.NAVIGATION_UPDATE"
+        android:name="by.belgeeby.app.permission.NAVIGATION_UPDATE"
         android:protectionLevel="signature" />
 
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -111,7 +111,7 @@
         android:name=".App"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="BelgeeBY V2"
+        android:label="BelgeeBY"
         android:largeHeap="true"
         android:supportsRtl="true"
         tools:ignore="GoogleAppIndexingWarning">
@@ -470,10 +470,10 @@
         </provider>
         <!-- OvertakeLink: свой интерфейс, приём машины по USB (QDLink) и связка с проекцией Android Auto -->
         <activity
-            android:name="io.github.queryparams.overtakelink.OvertakeLinkActivity"
+            android:name="by.belgeeby.linkbridge.BelgeeMainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:label="BelgeeBY V2"
+            android:label="BelgeeBY"
             android:theme="@style/OlTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -483,7 +483,7 @@
         </activity>
 
         <activity
-            android:name="io.github.queryparams.overtakelink.UsbAttachActivity"
+            android:name="by.belgeeby.linkbridge.UsbAttachActivity"
             android:taskAffinity=""
             android:exported="true"
             android:excludeFromRecents="true"
@@ -498,7 +498,7 @@
         </activity>
 
         <activity
-            android:name="io.github.queryparams.overtakelink.VoiceCommandActivity"
+            android:name="by.belgeeby.linkbridge.VoiceCommandActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -511,16 +511,16 @@
             </intent-filter>
         </activity>
         <service
-            android:name="io.github.queryparams.overtakelink.OvertakeLinkService"
+            android:name="by.belgeeby.linkbridge.BelgeeLinkService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone" />
         <service
-            android:name="io.github.queryparams.overtakelink.gap.GapService"
+            android:name="by.belgeeby.linkbridge.gap.GapService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone" />
         <!-- Local interactive phone preview; not an external projection endpoint. -->
         <activity
-            android:name="io.github.queryparams.overtakelink.car.PhonePreviewActivity"
+            android:name="by.belgeeby.linkbridge.car.PhonePreviewActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:enableOnBackInvokedCallback="false"
@@ -528,7 +528,7 @@
             android:theme="@style/OlTheme" />
 
         <activity
-            android:name="io.github.queryparams.overtakelink.BrowserActivity"
+            android:name="by.belgeeby.linkbridge.BrowserActivity"
             android:label="BelgeeBrowser"
             android:icon="@drawable/ic_belgee_browser"
             android:exported="false"

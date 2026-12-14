@@ -43,7 +43,7 @@
     <string name="ol_check_aa_server">Android Auto server</string>
     <string name="ol_check_aa_server_ok">running</string>
     <string name="ol_check_aa_server_bad">turn on</string>
-    <string name="ol_check_usb">OvertakeLink has opened on cable</string>
+    <string name="ol_check_usb">BelgeeBY has opened on cable</string>
     <string name="ol_check_usb_bad">checked in the car</string>
     <string name="ol_check_hotspot">GAP Smart Tool connected</string>
     <string name="ol_check_hotspot_ok">yes</string>
@@ -68,10 +68,10 @@
     <string name="ol_setup_1_text">Many phones (Xiaomi HyperOS and others) kill background apps.\nSet battery usage to “Unrestricted” and allow autostart, otherwise the connection to the car will drop.</string>
     <string name="ol_setup_1_action">Open battery settings</string>
     <string name="ol_setup_2_title">Android Auto server</string>
-    <string name="ol_setup_2_text">Android Auto → tap the version number 10 times → ⋮ → “Start head unit server”.\nAfter a phone restart you may need to repeat this — OvertakeLink will remind you.</string>
+    <string name="ol_setup_2_text">Android Auto → tap the version number 10 times → ⋮ → “Start head unit server”.\nAfter a phone restart you may need to repeat this — BelgeeBY will remind you.</string>
     <string name="ol_setup_2_action">Open Android Auto</string>
     <string name="ol_setup_3_title">Cable and default app</string>
-    <string name="ol_setup_3_text">Connect the phone to the car’s USB port with a cable.\nAndroid will ask which app should open “QDriveLink” (on some cars “AndroidLink”) — choose OvertakeLink and tick “Always”.\nThe first time, Android Auto will ask you on the phone to accept its terms and allow notification access — do it while parked.\nIt’s best to uninstall the stock QDLink app.</string>
+    <string name="ol_setup_3_text">Connect the phone to the car’s USB port with a cable.\nAndroid will ask which app should open “QDriveLink” (on some cars “AndroidLink”) — choose BelgeeBY and tick “Always”.\nThe first time, Android Auto will ask you on the phone to accept its terms and allow notification access — do it while parked.\nIt’s best to uninstall the stock QDLink app.</string>
     <string name="ol_setup_3_action">Got it</string>
     <string name="ol_setup_3_gap_title">Hotspot</string>
     <string name="ol_setup_3_gap_text">Turn on the hotspot (Wi-Fi tethering) on the phone and connect the head unit to it: GAP Smart Tool → Settings → Wi-Fi → the phone’s network. GAP Smart Tool finds the phone on that network by itself.\nMobile data isn’t needed — tethering can work without it.</string>
@@ -85,9 +85,9 @@
 
     <string name="ol_launch">Launch</string>
     <string name="ol_launch_risk">Use at your own risk: the app is provided “as is”, without warranty. Keep your eyes on the road — set everything up while parked.</string>
-    <string name="ol_launch_auto">OvertakeLink starts by itself when the car is connected with a cable and Android has asked which app to open it with.</string>
+    <string name="ol_launch_auto">BelgeeBY starts by itself when the car is connected with a cable and Android has asked which app to open it with.</string>
     <string name="ol_setup_again">Run first-time setup again</string>
-    <string name="ol_aa_note">Audio, microphone and other options are in the advanced settings of the built-in Android Auto receiver. Resolution, interface size, codec and frame rate are set by OvertakeLink for the chosen video mode; changing them there has no effect.</string>
+    <string name="ol_aa_note">Audio, microphone and other options are in the advanced settings of the built-in Android Auto receiver. Resolution, interface size, codec and frame rate are set by BelgeeBY for the chosen video mode; changing them there has no effect.</string>
     <string name="ol_aa_advanced">Advanced Android Auto settings</string>
     <string name="ol_open_aa">Open Android Auto</string>
     <string name="ol_video_title">Video to the car screen</string>
@@ -117,7 +117,7 @@
     <string name="ol_alerts">Hints</string>
     <string name="ol_plug_cable">Plug the cable into the car’s USB port</string>
     <string name="ol_car_not_found">Car not found. Plug the cable into the car’s USB port</string>
-    <string name="ol_no_usb_permission">No USB permission: reconnect the cable and choose OvertakeLink</string>
+    <string name="ol_no_usb_permission">No USB permission: reconnect the cable and choose BelgeeBY</string>
     <string name="ol_usb_busy">Couldn’t open USB: reconnect the cable; if the stock QDLink is running, close it</string>
     <string name="ol_sim_unavailable">Head unit simulator %1$s unavailable: %2$s</string>
     <string name="ol_waiting_hu">Car connected, waiting for the head unit</string>
@@ -136,7 +136,7 @@
     <string name="ol_car_closed">Android Auto closed\nTouch the screen to open it again</string>
     <string name="ol_permissions_in_settings">Allow “Notifications” and “Microphone” in the app settings, then come back</string>
     <string name="ol_donate">Support</string>
-    <string name="ol_donate_title">Support OvertakeLink</string>
+    <string name="ol_donate_title">Support BelgeeBY</string>
     <string name="ol_donate_text">The app is free and will stay free. If it helps you, you can support the author with any amount. It is voluntary and changes nothing in the app.</string>
     <string name="ol_donate_sbp">Transfer to card</string>
     <string name="ol_donate_sbp_note">A page with the Sberbank card number will open</string>
@@ -156,7 +156,7 @@
     <string name="ol_gap_running">Android Auto in GAP Smart Tool</string>
     <string name="ol_gap_running_detail">Path: Wi-Fi, the phone’s hotspot · interface %1$d×%2$d</string>
     <string name="ol_gap_aa_starting">GAP Smart Tool connected, starting Android Auto</string>
-    <string name="ol_gap_aa_failed">Android Auto did not start — open OvertakeLink and turn it on again</string>
+    <string name="ol_gap_aa_failed">Android Auto did not start — open BelgeeBY and turn it on again</string>
     <string name="ol_gap_port_failed">The port for GAP Smart Tool did not open: %1$s</string>
     <string name="ol_gap_start">Turn on</string>
     <string name="ol_launcher_browser">Browser</string>

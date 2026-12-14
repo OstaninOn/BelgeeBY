@@ -85,7 +85,7 @@
 
     <string name="ol_launch">Запуск</string>
     <string name="ol_launch_risk">Используйте на свой риск: приложение распространяется «как есть», без гарантий. Не отвлекайтесь от дороги — настраивайте всё на стоянке.</string>
-    <string name="ol_launch_auto">OvertakeLink запускается сам, когда машина подключена кабелем и Android спросил, чем её открыть.</string>
+    <string name="ol_launch_auto">BelgeeBY запускается сам, когда машина подключена кабелем и Android спросил, чем её открыть.</string>
     <string name="ol_setup_again">Пройти первую настройку заново</string>
     <string name="ol_aa_note">Дополнительные настройки звука, микрофона и параметров Android Auto. Разрешение экрана, кодек и частота кадров настраиваются автоматически приложением BelgeeBY.</string>
     <string name="ol_aa_advanced">Расширенные настройки Android Auto</string>
@@ -117,7 +117,7 @@
     <string name="ol_alerts">Подсказки</string>
     <string name="ol_plug_cable">Вставьте кабель в USB машины</string>
     <string name="ol_car_not_found">Машина не найдена. Вставьте кабель в USB машины</string>
-    <string name="ol_no_usb_permission">Нет разрешения на USB: переподключите кабель и выберите OvertakeLink</string>
+    <string name="ol_no_usb_permission">Нет разрешения на USB: переподключите кабель и выберите BelgeeBY</string>
     <string name="ol_usb_busy">Не удалось открыть USB: переподключите кабель; если запущен родной QDLink — закройте его</string>
     <string name="ol_sim_unavailable">Имитатор ГУ %1$s недоступен: %2$s</string>
     <string name="ol_waiting_hu">Машина подключена, ждём ответа ГУ</string>
@@ -136,7 +136,7 @@
     <string name="ol_car_closed">Android Auto закрыт\nКоснитесь экрана, чтобы открыть снова</string>
     <string name="ol_permissions_in_settings">Разрешите «Уведомления» и «Микрофон» в настройках приложения и вернитесь</string>
     <string name="ol_donate">Поддержать</string>
-    <string name="ol_donate_title">Поддержать OvertakeLink</string>
+    <string name="ol_donate_title">Поддержать BelgeeBY</string>
     <string name="ol_donate_text">Приложение бесплатное и останется бесплатным. Если оно вам помогает — можно поддержать автора любой суммой. Это добровольно и ни на что в приложении не влияет.</string>
     <string name="ol_donate_sbp">Перевести на карту</string>
     <string name="ol_donate_sbp_note">Откроется страница с номером карты Сбербанка</string>

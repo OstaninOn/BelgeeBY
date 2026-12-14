@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 
 public class BelgeeUpdatePolicyTest {
     @Test public void onlyExplicitProductionReleaseMayCheck() {
-        assertFalse(BelgeeUpdatePolicy.PRODUCTION_OTA_ENABLED);
+        assertTrue(BelgeeUpdatePolicy.PRODUCTION_OTA_ENABLED);
         assertFalse(BelgeeUpdatePolicy.canCheck("by.belgeeby.v2", false, true));
         assertFalse(BelgeeUpdatePolicy.canCheck("by.belgeeby.app", true, true));
         assertFalse(BelgeeUpdatePolicy.canCheck("by.belgeeby.app", false, false));

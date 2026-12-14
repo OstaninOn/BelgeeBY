@@ -36,7 +36,7 @@ internal class AapReadSingleMessage(
             val isSocket = connection is SocketProjectionConnection
             // OvertakeLink: Android Auto на этом же телефоне, его смерть — сразу EOF. Молчать он вправе
             // (например, пока на телефоне проходят его первую настройку), так что без тайм-аута.
-            val timeout = if (isSocket && io.github.queryparams.overtakelink.car.CarScreen.current() == null) 15000 else 0
+            val timeout = if (isSocket && by.belgeeby.linkbridge.car.CarScreen.current() == null) 15000 else 0
             val headerSize = connection.recvBlocking(recvHeader.buf, recvHeader.buf.size, timeout, true)
             when (AapReadRecoveryPolicy.afterHeaderRead(headerSize, AapMessageIncoming.EncryptedHeader.SIZE, isSocket)) {
                 AapReadRecoveryPolicy.Outcome.CONTINUE -> {

@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import com.andrerinas.openheadunit.BuildConfig
 import by.belgeeby.update.BelgeeUpdatePolicy
-import io.github.queryparams.overtakelink.UpdateCheck
+import by.belgeeby.linkbridge.UpdateCheck
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 

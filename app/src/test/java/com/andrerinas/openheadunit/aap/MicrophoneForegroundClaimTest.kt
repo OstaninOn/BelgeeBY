@@ -13,7 +13,7 @@ import com.andrerinas.openheadunit.AppComponent
 import com.andrerinas.openheadunit.connection.CommManager
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.Settings
-import io.github.queryparams.overtakelink.OvertakeLinkService
+import by.belgeeby.linkbridge.BelgeeLinkService
 import org.junit.Assert.*
 import org.junit.Test
 import org.mockito.Mockito
@@ -76,7 +76,7 @@ class MicrophoneForegroundClaimTest {
                 whenever(settings.useHeadUnitMicrophone).thenReturn(true)
                 assertTrue(claim())
                 val mask = argumentCaptor<Int>()
-                verify(service).startForeground(eq(OvertakeLinkService.NOTIFICATION_ID), same(notification), mask.capture())
+                verify(service).startForeground(eq(BelgeeLinkService.NOTIFICATION_ID), same(notification), mask.capture())
                 assertTrue(mask.firstValue and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0)
             }
         } finally {

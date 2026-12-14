@@ -76,8 +76,8 @@ import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.ExternalBtTran
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeAaHandshakeManager
 import com.andrerinas.openheadunit.main.AppDrawerFragment
 import java.io.File
-import io.github.queryparams.overtakelink.car.PhonePreviewActivity
-import io.github.queryparams.overtakelink.car.CarLauncherView
+import by.belgeeby.linkbridge.car.PhonePreviewActivity
+import by.belgeeby.linkbridge.car.CarLauncherView
 import kotlin.math.abs
 
 class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, VideoDimensionsListener {

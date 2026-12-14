@@ -1,5 +1,5 @@
 #!/bin/bash
-# Сборка OvertakeLink без установки чего-либо в систему: всё берётся из ~/.local/opt.
+# Сборка BelgeeBY без установки чего-либо в систему: всё берётся из ~/.local/opt.
 set -euo pipefail
 O=$HOME/.local/opt
 export JAVA_HOME=$O/jdk PATH=$O/jdk/bin:$PATH

@@ -46,7 +46,7 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
         super.onCreate()
         instance = this
         // OvertakeLink: журнал событий, который можно выгрузить с телефона.
-        io.github.queryparams.overtakelink.link.EventLog.init(this)
+        by.belgeeby.linkbridge.link.EventLog.init(this)
         registerActivityLifecycleCallbacks(this)
 
         try {

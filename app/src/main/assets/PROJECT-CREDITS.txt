@@ -1,0 +1,1 @@
+BelgeeBY is a modified distribution of OvertakeLink using Open Headunit. Original authors retain their rights. AGPL-3.0 and additional terms apply.

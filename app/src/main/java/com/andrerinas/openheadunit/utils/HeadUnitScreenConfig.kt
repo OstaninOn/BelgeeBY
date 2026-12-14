@@ -174,7 +174,7 @@ object HeadUnitScreenConfig {
 
     fun init(context: Context, displayMetrics: DisplayMetrics, settings: Settings) {
         // OvertakeLink: пока поднят экран машины, Android Auto рисует для него, а не для экрана телефона.
-        val car = io.github.queryparams.overtakelink.car.CarScreen.windowContext(context)
+        val car = by.belgeeby.linkbridge.car.CarScreen.windowContext(context)
         if (car != null) {
             initFor(car, car.resources.displayMetrics, settings)
         } else {

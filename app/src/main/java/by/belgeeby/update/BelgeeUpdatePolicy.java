@@ -2,14 +2,14 @@ package by.belgeeby.update;
 
 import java.util.regex.Pattern;
 
-/** BelgeeBY V2: the production release channel cannot update the test package. */
+/** BelgeeBY: only production release builds may check for updates. */
 public final class BelgeeUpdatePolicy {
     public static final String RELEASE_REPO = "OstaninOn/bby-release-7294";
     public static final String SUPPORT_URL = "https://github.com/OstaninOn/BelgeeBY/issues";
     public static final String RELEASES_URL = "https://github.com/" + RELEASE_REPO + "/releases";
     public static final String MANIFEST_URL = "https://raw.githubusercontent.com/" + RELEASE_REPO + "/main/version.json";
-    // Deliberately off until a separately signed production release is reviewed.
-    public static final boolean PRODUCTION_OTA_ENABLED = false;
+    // Production channel is enabled; the remote manifest controls availability.
+    public static final boolean PRODUCTION_OTA_ENABLED = true;
     private static final Pattern APK = Pattern.compile(Pattern.quote(RELEASES_URL + "/download/")
             + "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.apk");
     private static final Pattern SHA = Pattern.compile("[0-9a-fA-F]{64}");

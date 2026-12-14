@@ -1,0 +1,10 @@
+55ed0fa7d94c8c2483011c9deac1f3409f69793c9ceb9558545ba86d7534a5d4  app/src/main/java/io/github/queryparams/overtakelink/UpdateCheck.java
+c0e796fe80529135f5ffcf6145409f934d1105856cf02ef64a163b00983272c0  app/src/main/java/com/andrerinas/openheadunit/utils/UpdateChecker.kt
+a23440b5aa6281c898254d20dec22e7ebbfb6a24eedaf942a4eb9d1e79f1692f  app/src/main/java/io/github/queryparams/overtakelink/OvertakeLinkActivity.java
+6d2b14d9752a89a90da5e8d19bbaf29e6f47852ad3961e804562bd64285da94c  app/src/main/java/com/andrerinas/openheadunit/main/SupportFragment.kt
+d926b1c1873291e7755511e510458596f9767feb2ec85a8280536edd0d7997da  app/src/main/res/values/strings.xml
+b695185828bded57162fbbb3505a33c4da62767c9988f9c3b37abc65270afe3b  app/src/main/java/io/github/queryparams/overtakelink/OvertakeLinkService.java
+01ea317a1883ccbcfa26c394092d93fbb99ce6d62fa4070e3fde92d571db6f98  app/src/main/java/io/github/queryparams/overtakelink/gap/GapService.java
+d85d769244a0c86a15690c837313d5b0d09f90fa7f050124d480ee48f2d29451  app/src/main/java/com/andrerinas/openheadunit/main/AboutFragment.kt
+54dee9e4992d187d88fde4e734b9e540aa0176edb0b26462663131d54e658ab3  app/src/main/res/values/ol_strings.xml
+21105e80e25d569682310a5c891a7233bcab2b1cd046ad5cde4dd84b8598175c  app/src/main/res/values-ru/ol_strings.xml

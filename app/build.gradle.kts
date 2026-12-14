@@ -7,7 +7,7 @@ plugins {
     kotlin("android")
 }
 
-val OVERTAKELINK_LOCALES = listOf("ru", "en")
+val BELGEEBY_LOCALES = listOf("ru", "en")
 
 android {
     compileSdk = 36
@@ -41,7 +41,7 @@ android {
         dir.name.removePrefix("values-")
     }?.sorted()
         // OvertakeLink: в APK только русский и английский (см. localeFilters ниже) — список языков тот же.
-        ?.filter { it in OVERTAKELINK_LOCALES } ?: emptyList()
+        ?.filter { it in BELGEEBY_LOCALES } ?: emptyList()
 
     println("Detected available locales: $availableLocales")
 
@@ -90,13 +90,13 @@ android {
         // installs, testers) and existing users just get a normal update. Only the display name
         // changed to Open Headunit. The code package and namespace stay openheadunit, so the
         // applicationId deliberately differs from the namespace, like com.google.talk for Hangouts.
-        applicationId = "by.belgeeby.v2"
+        applicationId = "by.belgeeby.app"
         // OvertakeLink: окно на виртуальном дисплее машины (createWindowContext) и служба с микрофоном — Android 11+.
         minSdk = 30
         targetSdk = 36
         // OvertakeLink: код версии = мажор*10000 + минор*100 + патч, всегда выше кодов Open Headunit.
-        versionCode = 10503
-        versionName = "1.5.3"
+        versionCode = 10504
+        versionName = "1.5.4"
         setProperty("archivesBaseName", "${applicationId}_${versionName}")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -121,7 +121,7 @@ android {
 
     // OvertakeLink: из 25 языков Open Headunit оставлены русский и английский — APK заметно меньше.
     androidResources {
-        localeFilters += OVERTAKELINK_LOCALES
+        localeFilters += BELGEEBY_LOCALES
     }
 
     flavorDimensions.add("distribution")

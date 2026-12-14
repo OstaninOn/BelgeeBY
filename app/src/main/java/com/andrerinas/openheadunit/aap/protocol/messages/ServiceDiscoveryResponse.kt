@@ -131,8 +131,8 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
                     ))
                     // OvertakeLink: «Масштаб Android Auto» — процент от плотности, решённой для этого вывода; один на
                     // основной и запасной профили.
-                    val scalePercent = io.github.queryparams.overtakelink.AaScale.percent(context)
-                    val announcedDensity = io.github.queryparams.overtakelink.AaScale.apply(scalePercent, densityDecision.announced)
+                    val scalePercent = by.belgeeby.linkbridge.AaScale.percent(context)
+                    val announcedDensity = by.belgeeby.linkbridge.AaScale.apply(scalePercent, densityDecision.announced)
                     if (announcedDensity != densityDecision.announced) {
                         AppLog.i("[ServiceDiscovery] Scale $scalePercent%: density $announcedDensity")
                     }
@@ -162,7 +162,7 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
                         )
                         HeadUnitScreenConfig.recordAnnouncedFallback(fallback, margins.width, margins.height)
                         // Масштаб — к плотности запасного профиля, как она была бы без него (без двойного округления).
-                        val fallbackDensity = io.github.queryparams.overtakelink.AaScale.apply(scalePercent,
+                        val fallbackDensity = by.belgeeby.linkbridge.AaScale.apply(scalePercent,
                             com.andrerinas.openheadunit.utils.AnnouncedDensityPolicy.fallbackDensity(
                                 densityDecision.announced, primarySize.first, VideoFallbackPolicy.sizeOf(fallback).first
                             ))

@@ -162,7 +162,7 @@ class NavigationUpdateIntent(
          * Senders must call sendBroadcast(intent, BROADCAST_PERMISSION).
          * Receivers must request this permission using <uses-permission> and should enforce it in their manifest declaration.
          */
-        const val BROADCAST_PERMISSION = "by.belgeeby.v2.permission.NAVIGATION_UPDATE"
+        const val BROADCAST_PERMISSION = "by.belgeeby.app.permission.NAVIGATION_UPDATE"
     }
 }
 
