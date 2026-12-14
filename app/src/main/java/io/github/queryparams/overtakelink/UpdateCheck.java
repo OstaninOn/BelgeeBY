@@ -6,8 +6,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.andrerinas.openheadunit.BuildConfig;
+import by.belgeeby.update.BelgeeUpdatePolicy;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -18,18 +18,17 @@ import java.net.URL;
 import io.github.queryparams.overtakelink.link.EventLog;
 
 /**
- * Новая версия OvertakeLink: самый свежий релиз на GitHub, включая бета-версии (их GitHub не считает
- * «последним» релизом): при открытии приложения не чаще раза в 10 минут (неудачная — повторяется при
- * следующем открытии) и по кнопке в настройках. Найденное запоминается, экран «Статус» предлагает обновиться.
+ * Проверка манифеста обновлений BelgeeBY. В V2 и debug-сборках всегда отключена.
  */
 public final class UpdateCheck {
-    public static final String REPO = "queryParams/OvertakeLink";
+    public static final String OTA_REPO = BelgeeUpdatePolicy.RELEASE_REPO;
+    private static final String UPDATE_URL = BelgeeUpdatePolicy.MANIFEST_URL;
 
-    public static final String OTA_REPO = "OstaninOn/bby-release-7294";
-    private static final boolean OTA_ENABLED = false;
-
-    private static final String UPDATE_URL =
-            "https://raw.githubusercontent.com/" + OTA_REPO + "/main/version.json";
+    public static boolean isEnabled(Context context) {
+        return BelgeeUpdatePolicy.canCheck(context.getPackageName(),
+                (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                BelgeeUpdatePolicy.PRODUCTION_OTA_ENABLED);
+    }
     /** GitHub без входа даёт 60 запросов в час с одного адреса — раз в 10 минут с запасом. */
     private static final long INTERVAL_MS = 10 * 60 * 1000L;
     private static final String PREFS = "belgeeby_updates";
@@ -41,7 +40,7 @@ public final class UpdateCheck {
 
     /** Версия новее установленной или null. */
     public static String availableVersion(Context context) {
-        if (!OTA_ENABLED) return null;
+        if (!isEnabled(context)) return null;
         SharedPreferences p = prefs(context);
 
         int remoteVersionCode = p.getInt("updateVersionCode", 0);
@@ -54,17 +53,21 @@ public final class UpdateCheck {
     }
 
     public static String downloadUrl(Context context) {
-        return "https://github.com/" + OTA_REPO + "/releases";
+        return BelgeeUpdatePolicy.RELEASES_URL;
     }
 
     /** Прямая ссылка на APK новой версии или null (тогда — страница релиза). */
     public static String apkUrl(Context context) {
-        return prefs(context).getString("updateApk", null);
+        if (!isEnabled(context)) return null;
+        String url = prefs(context).getString("updateApk", null);
+        return BelgeeUpdatePolicy.validApk(url) ? url : null;
     }
 
     /** SHA-256 APK, если GitHub его сообщил, иначе null. */
     public static String apkSha256(Context context) {
-        return prefs(context).getString("updateApkSha256", null);
+        if (!isEnabled(context)) return null;
+        String hash = prefs(context).getString("updateApkSha256", null);
+        return BelgeeUpdatePolicy.validHash(hash) ? hash : null;
     }
 
     public interface Result {
@@ -74,6 +77,7 @@ public final class UpdateCheck {
 
     /** В фоне; результат появится на экране при следующей перерисовке. */
     public static void maybeCheck(Context context) {
+        if (!isEnabled(context)) return;
         long lastCheck = prefs(context).getLong("updateCheckedAt", 0);
 
         if (System.currentTimeMillis() - lastCheck >= INTERVAL_MS) {
@@ -90,9 +94,9 @@ public final class UpdateCheck {
     private static final java.util.List<Result> waiting = new java.util.ArrayList<>();
 
     private static void start(Context context, Result result) {
-        if (!OTA_ENABLED) {
+        if (!isEnabled(context)) {
             if (result != null) {
-                result.done(false);
+                new Handler(Looper.getMainLooper()).post(() -> result.done(false));
             }
             return;
         }
@@ -135,6 +139,7 @@ public final class UpdateCheck {
             c.setConnectTimeout(10_000);
             c.setReadTimeout(10_000);
             c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("User-Agent",
                     "BelgeeBY/" + BuildConfig.VERSION_NAME);
@@ -170,8 +175,8 @@ public final class UpdateCheck {
             String changelog = data.optString("changelog", "");
 
             if (versionName.trim().isEmpty()
-                    || !apk.matches("https://github\\.com/OstaninOn/bby-release-7294/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.apk")
-                    || !sha256.matches("[a-fA-F0-9]{64}")) {
+                    || !BelgeeUpdatePolicy.validApk(apk)
+                    || !BelgeeUpdatePolicy.validHash(sha256)) {
                 EventLog.add("BelgeeBY OTA: некорректные данные обновления");
                 return false;
             }
@@ -198,21 +203,6 @@ public final class UpdateCheck {
                 c.disconnect();
             }
         }
-    }
-
-    /** Опубликованный релиз с наибольшей версией (черновики пропускаем). */
-    private static JSONObject newest(JSONArray releases) throws Exception {
-        JSONObject best = null;
-        for (int i = 0; i < releases.length(); i++) {
-            JSONObject r = releases.getJSONObject(i);
-            if (r.optBoolean("draft")) {
-                continue;
-            }
-            if (best == null || newer(r.getString("tag_name").replaceFirst("^v", ""), best.getString("tag_name").replaceFirst("^v", ""))) {
-                best = r;
-            }
-        }
-        return best;
     }
 
     /** «0.10» новее «0.9»: сравнение по числам, нечисловые хвосты («-beta») не учитываются. */

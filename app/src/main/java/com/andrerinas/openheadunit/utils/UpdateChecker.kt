@@ -3,17 +3,11 @@ package com.andrerinas.openheadunit.utils
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import com.andrerinas.openheadunit.BuildConfig
-import com.andrerinas.openheadunit.ssl.ConscryptInitializer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import by.belgeeby.update.BelgeeUpdatePolicy
+import io.github.queryparams.overtakelink.UpdateCheck
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 data class AppVersion(
     val major: Int,
@@ -81,142 +75,51 @@ data class UpdateInfo(
     val isPlayStore: Boolean
 )
 
+/** Compatibility entry point; all update checks use the BelgeeBY manifest policy. */
 object UpdateChecker {
-    private const val TAG = "UpdateChecker"
-    // OvertakeLink: обновления — из релизов OvertakeLink, а не Open Headunit (у них разные версии и пакеты).
-    private const val GITHUB_RELEASES_API = "https://api.github.com/repos/${io.github.queryparams.overtakelink.UpdateCheck.REPO}/releases?per_page=5"
-    const val GITHUB_RELEASES_WEB = "https://github.com/${io.github.queryparams.overtakelink.UpdateCheck.REPO}/releases"
+    const val GITHUB_RELEASES_WEB = BelgeeUpdatePolicy.RELEASES_URL
 
-    fun isPlayStoreInstallation(context: Context): Boolean {
-        // OvertakeLink: в Google Play его нет — вариант сборки playstore не значит «установлен из Play».
-        return try {
-            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getInstallerPackageName(context.packageName)
-            }
-            installer == "com.android.vending"
-        } catch (_: Exception) {
-            false
-        }
+    fun isPlayStoreInstallation(context: Context): Boolean = try {
+        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == "com.android.vending"
+    } catch (_: Exception) {
+        false
     }
 
-    suspend fun check(context: Context): Result<UpdateInfo> = withContext(Dispatchers.IO) {
-        try {
-            val url = URL(GITHUB_RELEASES_API)
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "OpenHeadunit-App")
-                setRequestProperty("Accept", "application/vnd.github.v3+json")
-            }
-            if (conn is HttpsURLConnection) {
-                ConscryptInitializer.httpsSocketFactory(context)?.let { conn.sslSocketFactory = it }
-            }
-
-            val code = conn.responseCode
-            if (code != 200) {
-                return@withContext Result.failure(Exception("HTTP error $code from GitHub API"))
-            }
-
-            val responseText = conn.inputStream.use { stream ->
-                BufferedReader(InputStreamReader(stream)).readText()
-            }
-
-            val releasesJson = JSONArray(responseText)
-            if (releasesJson.length() == 0) {
-                return@withContext Result.failure(Exception("No releases found"))
-            }
-
-            var newestVersion: AppVersion? = null
-            var newestRawTag = ""
-            var newestUrl = GITHUB_RELEASES_WEB
-            var newestApkUrl: String? = null
-
-            for (i in 0 until releasesJson.length()) {
-                val rel = releasesJson.getJSONObject(i)
-                val isDraft = rel.optBoolean("draft", false)
-                if (isDraft) continue
-
-                val tagName = rel.optString("tag_name", "")
-                val parsed = AppVersion.parse(tagName) ?: continue
-
-                if (newestVersion == null || parsed > newestVersion) {
-                    newestVersion = parsed
-                    newestRawTag = tagName.removePrefix("v.").removePrefix("v")
-                    newestUrl = rel.optString("html_url", GITHUB_RELEASES_WEB)
-                    newestApkUrl = UpdateLinkPolicy.pickApk(assetPairs(rel.optJSONArray("assets")))
+    suspend fun check(context: Context): Result<UpdateInfo> {
+        if (!UpdateCheck.isEnabled(context)) {
+            return Result.failure(IllegalStateException("OTA disabled for this build"))
+        }
+        return suspendCancellableCoroutine { continuation ->
+            UpdateCheck.checkNow(context) { ok ->
+                if (continuation.isActive) {
+                    val version = UpdateCheck.availableVersion(context)
+                    val result = if (ok) Result.success(UpdateInfo(
+                        isUpdateAvailable = version != null,
+                        latestVersionName = version ?: BuildConfig.VERSION_NAME,
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        releaseUrl = GITHUB_RELEASES_WEB,
+                        apkUrl = UpdateCheck.apkUrl(context),
+                        isPlayStore = false
+                    )) else Result.failure(IllegalStateException("BelgeeBY OTA check failed"))
+                    continuation.resume(result)
                 }
             }
-
-            if (newestVersion == null) {
-                return@withContext Result.failure(Exception("Could not parse any release versions"))
-            }
-
-            val currentVersion = AppVersion.parse(BuildConfig.VERSION_NAME)
-            val isUpdateAvailable = if (currentVersion != null) {
-                newestVersion > currentVersion
-            } else {
-                false
-            }
-
-            val isPlayStore = isPlayStoreInstallation(context)
-
-            Result.success(
-                UpdateInfo(
-                    isUpdateAvailable = isUpdateAvailable,
-                    latestVersionName = newestRawTag,
-                    currentVersionName = BuildConfig.VERSION_NAME,
-                    releaseUrl = newestUrl,
-                    apkUrl = newestApkUrl,
-                    isPlayStore = isPlayStore
-                )
-            )
-        } catch (e: Exception) {
-            AppLog.e("$TAG: Update check failed: ${e.message}", e)
-            Result.failure(e)
         }
-    }
-
-    private fun assetPairs(assets: JSONArray?): List<Pair<String, String>> {
-        if (assets == null) return emptyList()
-        val pairs = ArrayList<Pair<String, String>>(assets.length())
-        for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            pairs.add(asset.optString("name", "") to asset.optString("browser_download_url", ""))
-        }
-        return pairs
     }
 
     fun openPlayStore(context: Context) {
-        val pkg = context.packageName
-        try {
-            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(marketIntent)
-        } catch (_: Exception) {
-            try {
-                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(webIntent)
-            } catch (e: Exception) {
-                AppLog.e("$TAG: Failed to open Play Store", e)
-            }
-        }
+        // BelgeeBY is distributed through its own channel, not the upstream Play Store listing.
+        openGitHubReleases(context)
     }
 
     fun openGitHubReleases(context: Context, url: String = GITHUB_RELEASES_WEB) {
+        if (!UpdateCheck.isEnabled(context) || !BelgeeUpdatePolicy.validReleaseLink(url)) return
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            })
         } catch (e: Exception) {
-            AppLog.e("$TAG: Failed to open GitHub releases URL: $url", e)
+            AppLog.e("BelgeeBY OTA: Failed to open release link", e)
         }
     }
 }

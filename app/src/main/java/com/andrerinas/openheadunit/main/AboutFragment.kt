@@ -37,8 +37,11 @@ class AboutFragment : Fragment() {
         val sb = StringBuilder()
         sb.append("<b>Special thanks to Mike Reidis for the original idea and android auto protocol and code.</b><br/>")
         sb.append("<a href=\"https://github.com/mikereidis/headunit\">https://github.com/mikereidis/headunit</a><br/><br/>")
-        sb.append("<h3>Issues, bugs, and feedback or questions</h3>")
-        sb.append("If you need any help, go to the github page of this app. You will additionally can support me via <a href=\"https://www.paypal.me/anrinas\">Paypal</a><br/>")
+        sb.append("<h3>BelgeeBY — modified distribution</h3>")
+        sb.append("BelgeeBY is a modified distribution of OvertakeLink using Open Headunit. Original authors retain their rights. AGPL-3.0 and additional terms apply.<br/>")
+        sb.append("BelgeeBY support: <a href=\"${by.belgeeby.update.BelgeeUpdatePolicy.SUPPORT_URL}\">GitHub</a><br/><br/>")
+        sb.append("Original projects and acknowledgements:<br/>")
+        sb.append("<a href=\"https://github.com/queryParams/OvertakeLink\">OvertakeLink</a><br/>")
         sb.append("<a href=\"https://github.com/andreknieriem/open-headunit\">https://github.com/andreknieriem/open-headunit</a><br/><br/>")
 
         sb.append(parseMarkdownToHtml(readAsset("CHANGELOG.md")))
@@ -48,6 +51,10 @@ class AboutFragment : Fragment() {
         // License is plain text, preserve newlines
         val license = readAsset("LICENSE").replace("\n", "<br/>")
         sb.append(license)
+        sb.append("<br/><br/><h3>Additional terms</h3>")
+        sb.append(android.text.TextUtils.htmlEncode(readAsset("ADDITIONAL-TERMS.md")).replace("\n", "<br/>"))
+        sb.append("<br/><br/><h3>Original copyright notice</h3>")
+        sb.append(android.text.TextUtils.htmlEncode(readAsset("COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt")).replace("\n", "<br/>"))
 
         contentText.text = fromHtml(sb.toString())
         contentText.movementMethod = android.text.method.LinkMovementMethod.getInstance() // Make links clickable

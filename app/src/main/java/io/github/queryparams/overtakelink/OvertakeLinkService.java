@@ -224,7 +224,7 @@ public final class OvertakeLinkService extends Service implements LinkSession.Ho
         instance = this;
         EventLog.init(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "OvertakeLink", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "BelgeeBY", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, getString(R.string.ol_alerts), NotificationManager.IMPORTANCE_HIGH));
         startForegroundWithMicrophone();
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "overtakelink:link");
@@ -274,7 +274,7 @@ public final class OvertakeLinkService extends Service implements LinkSession.Ho
         PendingIntent stop = PendingIntent.getService(c, 1, new Intent(c, OvertakeLinkService.class).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(c, CHANNEL)
-                .setContentTitle("OvertakeLink · " + title(c))
+                .setContentTitle("BelgeeBY · " + title(c))
                 .setContentText(detail(c))
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(open)

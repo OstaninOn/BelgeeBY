@@ -117,7 +117,7 @@ public final class GapService extends Service {
     public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "OvertakeLink", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "BelgeeBY", NotificationManager.IMPORTANCE_LOW));
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OvertakeLink:gap");
         wakeLock.setReferenceCounted(false);
     }
@@ -220,7 +220,7 @@ public final class GapService extends Service {
         PendingIntent stop = PendingIntent.getService(c, 2, new Intent(c, GapService.class).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(c, CHANNEL)
-                .setContentTitle("OvertakeLink · " + title(c))
+                .setContentTitle("BelgeeBY · " + title(c))
                 .setContentText(detail(c))
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(open)

@@ -1,6 +1,5 @@
 package io.github.queryparams.overtakelink.car
 
-import com.andrerinas.openheadunit.utils.ToastUtils
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -19,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import com.andrerinas.openheadunit.aap.AapService
 import com.andrerinas.openheadunit.main.HomeFragment
+import com.andrerinas.openheadunit.utils.ToastUtils
 import io.github.queryparams.overtakelink.OvertakeLinkService
 import io.github.queryparams.overtakelink.OvertakeLinkActivity
 import io.github.queryparams.overtakelink.gap.GapService
@@ -47,42 +47,18 @@ class PhonePreviewActivity : Activity() {
     companion object {
         const val PREVIEW_WIDTH = 1760
         const val PREVIEW_HEIGHT = 720
-        private const val LAUNCH_TIMEOUT_MS = 120_000L
-        private var generation = 0L
-        private var pendingUntil = 0L
-        // Retained across the BY round-trip and Activity recreation.
-        private var previewOwnsAuto = false
+        // Process-local state is retained across Activity recreation and the BY round-trip.
+        private val previewSession = AndroidAutoPreviewSession(SystemClock::elapsedRealtime)
 
-        // The first Self Mode launch goes through MainActivity and AapService. Use a short-lived,
-        // process-local ticket; do not write receiver settings or persist a preview preference.
-        @Synchronized private fun requestAndroidAutoPreview() {
-            generation++
-            previewOwnsAuto = true
-            pendingUntil = SystemClock.elapsedRealtime() + LAUNCH_TIMEOUT_MS
-        }
+        private fun requestAndroidAutoPreview() = previewSession.request()
 
-        @Synchronized fun takeAndroidAutoPreviewRequest(): Long {
-            if (pendingUntil == 0L || SystemClock.elapsedRealtime() > pendingUntil) {
-                pendingUntil = 0L
-                return 0L
-            }
-            pendingUntil = 0L
-            return generation
-        }
+        fun takeAndroidAutoPreviewRequest(): Long = previewSession.take()
 
-        @Synchronized fun isAndroidAutoPreviewCurrent(ticket: Long): Boolean =
-            ticket != 0L && ticket == generation
+        fun isAndroidAutoPreviewCurrent(ticket: Long): Boolean = previewSession.isCurrent(ticket)
 
-        @Synchronized private fun cancelAndroidAutoPreview() {
-            generation++
-            pendingUntil = 0L
-        }
+        private fun cancelAndroidAutoPreview() = previewSession.cancel()
 
-        @Synchronized private fun releasePreviewOwnership(): Boolean {
-            val owned = previewOwnsAuto
-            previewOwnsAuto = false
-            return owned
-        }
+        private fun releasePreviewOwnership(): Boolean = previewSession.releaseOwnership()
 
         fun isPhoneOnly(activity: Activity): Boolean =
             activity.display?.displayId == Display.DEFAULT_DISPLAY &&

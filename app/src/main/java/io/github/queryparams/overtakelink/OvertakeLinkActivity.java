@@ -511,7 +511,7 @@ public final class OvertakeLinkActivity extends Activity {
 //        TextView body = text(getString(R.string.ol_terms_text), 14, 0xFFC3C9D1, false);
 //        body.setPadding(0, dp(12), 0, dp(12));
 //        card.addView(body);
-//        card.addView(text(getString(R.string.ol_terms_license, "github.com/" + UpdateCheck.REPO + "/blob/main/LICENSE"), 12, MUTED, false));
+//        card.addView(text(getString(R.string.ol_terms_license, "github.com/" + "OstaninOn/BelgeeBY/blob/main/LICENSE"), 12, MUTED, false));
 //        if (termsSeen) {
 //            card.addView(button(getString(R.string.ol_back), false, v -> show(beforeTerms)));
 //        } else {
