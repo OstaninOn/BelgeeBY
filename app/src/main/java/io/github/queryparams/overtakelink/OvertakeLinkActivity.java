@@ -758,11 +758,12 @@ public final class OvertakeLinkActivity extends Activity {
                                 )
                         );
 
-                        Toast.makeText(
+                        ToastUtils.showToast(
                                 this,
                                 "Номер карты скопирован",
-                                Toast.LENGTH_SHORT
-                        ).show();
+                                Toast.LENGTH_SHORT,
+                                true
+                        );
                     }
                 }));
 

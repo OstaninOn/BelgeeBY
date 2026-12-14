@@ -1,5 +1,6 @@
 package io.github.queryparams.overtakelink.car
 
+import com.andrerinas.openheadunit.utils.ToastUtils
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -36,7 +37,7 @@ class PhonePreviewActivity : Activity() {
             if (!localOnly()) {
                 cancelAndroidAutoPreview()
                 launcher.setAvailable(false)
-                Toast.makeText(this@PhonePreviewActivity, "Предпросмотр доступен только без подключения к автомобилю", Toast.LENGTH_SHORT).show()
+                ToastUtils.showToast(this@PhonePreviewActivity, "Предпросмотр доступен только без подключения к автомобилю", Toast.LENGTH_SHORT, force = true)
                 finish()
             } else {
                 handler.postDelayed(this, 250L)
@@ -101,7 +102,7 @@ class PhonePreviewActivity : Activity() {
         window.setDecorFitsSystemWindows(false)
         window.decorView.setBackgroundColor(Color.BLACK)
         if (!localOnly()) {
-            Toast.makeText(this, "Отключите автомобиль перед предпросмотром", Toast.LENGTH_SHORT).show()
+            ToastUtils.showToast(this, "Отключите автомобиль перед предпросмотром", Toast.LENGTH_SHORT, force = true)
             finish()
             return
         }
@@ -174,7 +175,7 @@ class PhonePreviewActivity : Activity() {
                 commManager.isBusy -> {
                     // Never restart or disconnect an unknown or external session.
                     launcher.openMenu()
-                    Toast.makeText(this, "Android Auto подключается или занят другим сеансом", Toast.LENGTH_SHORT).show()
+                    ToastUtils.showToast(this, "Android Auto подключается или занят другим сеансом", Toast.LENGTH_SHORT, force = true)
                 }
                 else -> {
                     // A finished session can be started again through the normal Self Mode flow.
@@ -185,7 +186,7 @@ class PhonePreviewActivity : Activity() {
         } catch (_: Exception) {
             cancelAndroidAutoPreview()
             launcher.openMenu()
-            Toast.makeText(this, "Не удалось открыть локальный Android Auto", Toast.LENGTH_LONG).show()
+            ToastUtils.showToast(this, "Не удалось открыть локальный Android Auto", Toast.LENGTH_LONG, force = true)
         }
     }
 
