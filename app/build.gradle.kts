@@ -95,8 +95,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // OvertakeLink: код версии = мажор*10000 + минор*100 + патч, всегда выше кодов Open Headunit.
-        versionCode = 10508
-        versionName = "1.5.8"
+        versionCode = 10509
+        versionName = "1.5.9"
         setProperty("archivesBaseName", "${applicationId}_${versionName}")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true

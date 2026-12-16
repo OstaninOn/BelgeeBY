@@ -785,6 +785,15 @@ public final class BelgeeMainActivity extends Activity {
                 getString(R.string.ol_back),
                 false, v -> show(beforeDonate)));
 
+        Button telegram = button("Telegram-канал", true, v -> {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://t.me/FreeTUGA001")));
+        });
+
+        telegram.setBackground(round(0xFF229ED9, 14));
+        telegram.setTextColor(Color.WHITE);
+        card.addView(telegram);
+
         content.addView(card, cardLp());
     }
     private void addDonateMethod(LinearLayout card, String label,
