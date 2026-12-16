@@ -189,7 +189,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             return
         }
         val ticket = PhonePreviewActivity.takeAndroidAutoPreviewRequest()
-        if (ticket != 0L) phonePreviewTicket = ticket
+        phonePreviewTicket = if (ticket != 0L) ticket
+            else PhonePreviewActivity.currentAndroidAutoPreviewTicket()
     }
 
     private fun applyPhonePreviewViewport() {
@@ -218,11 +219,14 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         val availableW = parent.width - parent.paddingLeft - parent.paddingRight
         val availableH = parent.height - parent.paddingTop - parent.paddingBottom
         if (availableW <= 0 || availableH <= 0) return
-        val w = minOf(availableW, (availableH.toLong() * PhonePreviewActivity.PREVIEW_WIDTH / PhonePreviewActivity.PREVIEW_HEIGHT).toInt())
-        val h = minOf(availableH, (availableW.toLong() * PhonePreviewActivity.PREVIEW_HEIGHT / PhonePreviewActivity.PREVIEW_WIDTH).toInt())
+        val previewWidth = PhonePreviewActivity.activePreviewWidth(this)
+            .takeIf { it > 0 } ?: PhonePreviewActivity.previewWidth(this)
+        val w = minOf(availableW, (availableH.toLong() * previewWidth / PhonePreviewActivity.PREVIEW_HEIGHT).toInt())
+        val h = minOf(availableH, (availableW.toLong() * PhonePreviewActivity.PREVIEW_HEIGHT / previewWidth).toInt())
         val lp = content.layoutParams as FrameLayout.LayoutParams
         if (lp.width != w || lp.height != h || lp.gravity != Gravity.CENTER) {
             content.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+            AppLog.i("[PREVIEW] Viewport: ${w}x${h}, target ${previewWidth}x${PhonePreviewActivity.PREVIEW_HEIGHT}")
         }
         previewLayoutActive = true
     }
@@ -259,6 +263,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         applyPhonePreviewViewport()
         val active = isPhonePreviewProjection()
         if (active || wasPreview) {
+            HeadUnitScreenConfig.init(this, resources.displayMetrics, settings)
             applyOrientationSettings()
             setFullscreen()
         }
@@ -1200,6 +1205,10 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
                     when (state) {
                         is CommManager.ConnectionState.Disconnected -> {
+                            if (state.wasLoopbackSession && !state.isSettingsRestart &&
+                                (state.isClean || state.isUserExit)) {
+                                PhonePreviewActivity.endAndroidAutoPreview(phonePreviewTicket)
+                            }
                             watchdogHandler.removeCallbacksAndMessages(null)
                             // Don't leave the renderer bar floating over the reconnecting/exit UI;
                             // if the renderer is still broken after a reconnect it re-offers itself.
@@ -2381,7 +2390,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 negotiatedHeight = videoH,
                 marginWidth = marginW,
                 marginHeight = marginH,
-                fitMode = settings.videoFitMode,
+                fitMode = if (isPhonePreviewProjection()) Settings.VideoFitMode.CONTAIN else settings.videoFitMode,
                 hudMirroring = settings.hudMirroring
             )
             pointerData.add(Triple(pointerId, corrected.x, corrected.y))

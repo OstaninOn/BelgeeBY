@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.DisplayMetrics
 import com.andrerinas.openheadunit.App
+import by.belgeeby.linkbridge.car.PhonePreviewActivity
 import com.andrerinas.openheadunit.aap.NarrowBandProfilePolicy
 import com.andrerinas.openheadunit.aap.protocol.proto.Control
 import com.andrerinas.openheadunit.connection.wifi.direct.WifiBandCapability
@@ -20,6 +21,7 @@ object HeadUnitScreenConfig {
     private var isPortraitScaled: Boolean = false
     private var isInitialized: Boolean = false
     private var lastSettingsHash: Int = 0
+    @Volatile private var previewCanvasWidth: Int = 0
 
     // How the negotiated video is fitted into the panel (FILL/CONTAIN/COVER, see Settings.VideoFitMode).
     private var videoFitMode: Settings.VideoFitMode = Settings.VideoFitMode.FILL
@@ -175,11 +177,64 @@ object HeadUnitScreenConfig {
     fun init(context: Context, displayMetrics: DisplayMetrics, settings: Settings) {
         // OvertakeLink: пока поднят экран машины, Android Auto рисует для него, а не для экрана телефона.
         val car = by.belgeeby.linkbridge.car.CarScreen.windowContext(context)
+        val previewWidth = if (car == null) PhonePreviewActivity.activePreviewWidth(context) else 0
+        if (previewWidth > 0) {
+            initPhonePreview(context, settings, previewWidth)
+            return
+        }
+        if (previewCanvasWidth != 0) {
+            previewCanvasWidth = 0
+            // A handset preview must not leave measurements or a resolution lock on a real link.
+            resetPreviewMeasurements()
+            isInitialized = false
+        }
         if (car != null) {
             initFor(car, car.resources.displayMetrics, settings)
         } else {
             initFor(context, displayMetrics, settings)
         }
+    }
+
+    private fun resetPreviewMeasurements() {
+        surfaceCanvas = null
+        windowCanvas = null
+        pendingWindowCanvasW = 0
+        pendingWindowCanvasH = 0
+        anchorCanvasW = 0
+        anchorCanvasH = 0
+        isPortraitScaled = false
+        clearAnnouncedMargins()
+        unlockResolution()
+    }
+
+    private fun initPhonePreview(context: Context, settings: Settings, width: Int) {
+        val height = PhonePreviewActivity.PREVIEW_HEIGHT
+        normalisation = ScreenOrientationPolicy.Normalisation.AS_READ
+        val hash = computeSettingsHash(settings)
+        if (previewCanvasWidth == width && isInitialized && lastSettingsHash == hash) return
+        if (previewCanvasWidth == 0) resetPreviewMeasurements()
+        previewCanvasWidth = width
+        isInitialized = true
+        lastSettingsHash = hash
+        currentSettings = settings
+        appContext = context.applicationContext
+        // Match the composed car projection, independently of phone bars or orientation.
+        videoFitMode = Settings.VideoFitMode.CONTAIN
+        forcedScale = false
+        density = 1.0f
+        systemInsetLeft = 0
+        systemInsetTop = 0
+        systemInsetRight = 0
+        systemInsetBottom = 0
+        physicalWidthPx = width
+        physicalHeightPx = height
+        realScreenWidthPx = width
+        realScreenHeightPx = height
+        anchorCanvasW = 0
+        anchorCanvasH = 0
+        anchorSource = "local phone preview"
+        AppLog.i("[PREVIEW] Fixed AA canvas: ${width}x${height}")
+        recalculate()
     }
 
     private fun initFor(context: Context, displayMetrics: DisplayMetrics, settings: Settings) {
@@ -356,7 +411,7 @@ object HeadUnitScreenConfig {
      * only arrives after the answer went out.
      */
     fun noteWindowContent(contentW: Int, contentH: Int) {
-        if (contentW <= 0 || contentH <= 0 || App.isPiPActive) return
+        if (previewCanvasWidth != 0 || contentW <= 0 || contentH <= 0 || App.isPiPActive) return
         val content = ScreenOrientationPolicy.normalise(contentW, contentH, normalisation)
         val canvas = ProjectionCanvasPolicy.canvas(
             content.width, content.height,
@@ -405,6 +460,7 @@ object HeadUnitScreenConfig {
     }
 
     fun updateInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        if (previewCanvasWidth != 0) return
         if (systemInsetLeft == left && systemInsetTop == top && systemInsetRight == right && systemInsetBottom == bottom) {
             return
         }
@@ -517,7 +573,8 @@ object HeadUnitScreenConfig {
         screenWidthPx = canvas.width
         screenHeightPx = canvas.height
 
-        val selectedResolution = Settings.Resolution.fromId(currentSettings.resolutionId)
+        val selectedResolution = if (previewCanvasWidth != 0) Settings.Resolution._1920x1080
+            else Settings.Resolution.fromId(currentSettings.resolutionId)
         val isPortraitDisplay = screenHeightPx > screenWidthPx
         val canNegotiateHevc = canNegotiateHevcHighResolution()
 
@@ -747,7 +804,7 @@ object HeadUnitScreenConfig {
      */
     fun updateSurfaceDimensions(surfaceW: Int, surfaceH: Int): Boolean {
         // A picture-in-picture window is a few hundred px of somebody else's screen, not the canvas.
-        if (App.isPiPActive) return false
+        if (previewCanvasWidth != 0 || App.isPiPActive) return false
 
         val surface = ScreenOrientationPolicy.normalise(surfaceW, surfaceH, normalisation)
         val finalSurfaceW = surface.width

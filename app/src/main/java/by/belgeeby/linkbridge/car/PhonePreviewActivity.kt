@@ -1,6 +1,7 @@
 package by.belgeeby.linkbridge.car
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -16,11 +17,13 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.aap.AapService
 import com.andrerinas.openheadunit.main.HomeFragment
 import com.andrerinas.openheadunit.utils.ToastUtils
 import by.belgeeby.linkbridge.BelgeeLinkService
 import by.belgeeby.linkbridge.BelgeeMainActivity
+import by.belgeeby.linkbridge.LinkPreferences
 import by.belgeeby.linkbridge.gap.GapService
 
 /** Interactive handset-only preview. Never attaches to or changes a car projection. */
@@ -46,22 +49,48 @@ class PhonePreviewActivity : Activity() {
 
     companion object {
         const val PREVIEW_WIDTH = 1760
+        const val ATLAS_PREVIEW_WIDTH = 1920
         const val PREVIEW_HEIGHT = 720
+
+        fun isAtlasPreview(context: Context): Boolean =
+            LinkPreferences.get(context).getString(
+                BelgeeLinkService.PREF_VIDEO_MODE, BelgeeLinkService.VIDEO_DEFAULT
+            ) == BelgeeLinkService.VIDEO_DIRECT
+
+        fun previewWidth(context: Context): Int =
+            if (isAtlasPreview(context)) ATLAS_PREVIEW_WIDTH else PREVIEW_WIDTH
+
         // Process-local state is retained across Activity recreation and the BY round-trip.
         private val previewSession = AndroidAutoPreviewSession(SystemClock::elapsedRealtime)
 
-        private fun requestAndroidAutoPreview() = previewSession.request()
+        private fun requestAndroidAutoPreview(width: Int) = previewSession.request(width)
 
         fun takeAndroidAutoPreviewRequest(): Long = previewSession.take()
 
         fun isAndroidAutoPreviewCurrent(ticket: Long): Boolean = previewSession.isCurrent(ticket)
+
+        fun currentAndroidAutoPreviewTicket(): Long = previewSession.activeTicket()
+
+        // Also called during service discovery, which has an application context, not an Activity.
+        // Never substitute preview geometry for a real QDLink/GAP or external AA session.
+        fun activePreviewWidth(context: Context): Int {
+            val width = previewSession.activeWidth()
+            if (width <= 0 || !localProjectionAvailable()) return 0
+            return if (App.provide(context).commManager.isLoopbackSession) width else 0
+        }
+
+        fun endAndroidAutoPreview(ticket: Long) {
+            if (previewSession.isCurrent(ticket)) previewSession.cancel()
+        }
 
         private fun cancelAndroidAutoPreview() = previewSession.cancel()
 
         private fun releasePreviewOwnership(): Boolean = previewSession.releaseOwnership()
 
         fun isPhoneOnly(activity: Activity): Boolean =
-            activity.display?.displayId == Display.DEFAULT_DISPLAY &&
+            activity.display?.displayId == Display.DEFAULT_DISPLAY && localProjectionAvailable()
+
+        private fun localProjectionAvailable(): Boolean =
                 CarScreen.current() == null &&
                 BelgeeLinkService.state() == BelgeeLinkService.State.WAITING &&
                 GapService.state() == BelgeeLinkService.State.WAITING &&
@@ -82,7 +111,9 @@ class PhonePreviewActivity : Activity() {
 
         // The parking callback is local to this phone-only instance. CarProjection and
         // its own parking policy remain untouched. Reuse the actual launcher/browser UI.
-        launcher = CarLauncherView(this, ::openAndroidAuto, { foreground && localOnly() })
+        val atlasMenu = isAtlasPreview(this)
+        val selectedWidth = if (atlasMenu) ATLAS_PREVIEW_WIDTH else PREVIEW_WIDTH
+        launcher = CarLauncherView(this, ::openAndroidAuto, { foreground && localOnly() }, atlasMenu, phonePreview = true)
         launcher.onPreviewClose = ::exitPreview
         val viewport = object : FrameLayout(this) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -95,13 +126,13 @@ class PhonePreviewActivity : Activity() {
             }
         }
         viewport.addView(launcher, FrameLayout.LayoutParams(-1, -1))
-        // Preserve the known 1760 x 720 projection aspect ratio on smaller phone screens.
+        // Preserve the selected car projection aspect ratio on smaller phone screens.
         val root = object : FrameLayout(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val w = View.MeasureSpec.getSize(widthMeasureSpec)
                 val h = View.MeasureSpec.getSize(heightMeasureSpec)
-                val width = minOf(w, (h.toLong() * PREVIEW_WIDTH / PREVIEW_HEIGHT).toInt())
-                val height = minOf(h, (w.toLong() * PREVIEW_HEIGHT / PREVIEW_WIDTH).toInt())
+                val width = minOf(w, (h.toLong() * selectedWidth / PREVIEW_HEIGHT).toInt())
+                val height = minOf(h, (w.toLong() * PREVIEW_HEIGHT / selectedWidth).toInt())
                 viewport.layoutParams.width = width
                 viewport.layoutParams.height = height
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -138,7 +169,7 @@ class PhonePreviewActivity : Activity() {
                 activity = this,
                 isLocal = { foreground && localOnly() },
                 requestPreview = {
-                    requestAndroidAutoPreview()
+                    requestAndroidAutoPreview(previewWidth(this))
                 },
                 onBusy = {
                     launcher.openMenu()

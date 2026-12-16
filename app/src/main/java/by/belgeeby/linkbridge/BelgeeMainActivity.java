@@ -102,9 +102,9 @@ public final class BelgeeMainActivity extends Activity {
         head.setPadding(dp(20), dp(16), dp(16), dp(8));
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.VERTICAL);
-        TextView logo = text("BelgeeBY", 22, TEXT, true);
+        TextView logo = text("AA-FreeTUGA", 22, TEXT, true);
         logo.setText(android.text.Html.fromHtml(
-                "<font color='#00C853'>Belgee</font><font color='#E53935'>BY</font>", 0));
+                "<font color='#FFFFFF'>AA-Free</font><font color='#E53935'>TUGA</font>", 0));
         title.addView(logo);
         screenLine = text("", 12, MUTED, false);
         title.addView(screenLine);
@@ -331,9 +331,28 @@ public final class BelgeeMainActivity extends Activity {
         String update = UpdateCheck.availableVersion(this);
         if (update != null) {
             LinearLayout u = card();
-            u.addView(text("Доступна новая версия BelgeeBY " + update, 16, TEXT, true));
+            u.addView(text("Доступна новая версия AA-FreeTUGA " + update, 16, TEXT, true));
             u.addView(text(getString(R.string.ol_update_note), 13, MUTED, false));
+            String changelog = UpdateCheck.changelog(this);
 
+            TextView details = text(
+                    changelog.isEmpty()
+                            ? "Описание обновления отсутствует"
+                            : changelog,
+                    14, TEXT, false
+            );
+
+            details.setPadding(dp(12), dp(12), dp(12), dp(12));
+            details.setBackground(round(LINE, 12));
+            details.setVisibility(View.GONE);
+
+            u.addView(button("Что нового", false, v -> {
+                boolean opened = details.getVisibility() == View.VISIBLE;
+                details.setVisibility(opened ? View.GONE : View.VISIBLE);
+                ((Button) v).setText(opened ? "Что нового" : "Свернуть");
+            }));
+
+            u.addView(details);
             Button get = button(UpdateInstaller.label(this), true, null);
 
             UpdateInstaller.Progress progress = state ->
@@ -544,7 +563,7 @@ public final class BelgeeMainActivity extends Activity {
                         "<b>Без установки чего-либо на ГУ.</b><br><br>" +
 
                         "Многие автомобили Geely и Belgee из коробки умеют только зеркалить экран телефона через фирменное приложение QDLink. " +
-                        "BelgeeBY заменяет это приложение на телефоне и вместо зеркала показывает на экране машины полноценный Android Auto: " +
+                        "AA-FreeTUGA заменяет это приложение на телефоне и вместо зеркала показывает на экране машины полноценный Android Auto: " +
                         "карты, музыку, звонки, Ассистента — с управлением касаниями.<br><br>" +
 
                         "• Ничего не устанавливается на ГУ, машина не модифицируется.<br><br>" +
@@ -554,11 +573,11 @@ public final class BelgeeMainActivity extends Activity {
 
                         "<font color='#E53935'><b>УСТАНОВКА И ПЕРВАЯ НАСТРОЙКА</b></font><br><br>" +
 
-                        "<font color='#E53935'><b>1.</b></font> Установите приложение BelgeeBY на телефон.<br><br>" +
+                        "<font color='#E53935'><b>1.</b></font> Установите приложение AA-FreeTUGA на телефон.<br><br>" +
 
                         "<font color='#E53935'><b>2.</b></font> Установите Android Auto из Google Play, если его ещё нет.<br><br>" +
 
-                        "<font color='#E53935'><b>3.</b></font> Откройте BelgeeBY. Мастер из пяти шагов проведёт по настройке:<br><br>" +
+                        "<font color='#E53935'><b>3.</b></font> Откройте AA-FreeTUGA. Мастер из пяти шагов проведёт по настройке:<br><br>" +
 
                         "• <b>Разрешения</b> — микрофон для голосовых команд и уведомления.<br><br>" +
 
@@ -576,14 +595,14 @@ public final class BelgeeMainActivity extends Activity {
 
                         "<font color='#E53935'><b>4.</b></font> Подключите телефон кабелем к USB-разъёму автомобиля. " +
                         "Android спросит, чем открыть QDriveLink или AndroidLink. " +
-                        "Выберите BelgeeBY и нажмите «Всегда».<br><br>" +
+                        "Выберите AA-FreeTUGA и нажмите «Всегда».<br><br>" +
 
                         "Родное приложение QDLink на телефоне рекомендуется удалить.<br><br>" +
 
                         "<font color='#E53935'><b>5.</b></font> На головном устройстве автомобиля откройте приложение QDLink. " +
                         "Изображение Android Auto будет отображаться в нём.<br><br>" +
 
-                        "BelgeeBY не дублирует экран телефона: на ГУ выводится Android Auto, работающий на телефоне.<br><br>" +
+                        "AA-FreeTUGA не дублирует экран телефона: на ГУ выводится Android Auto, работающий на телефоне.<br><br>" +
 
                         "<font color='#E53935'><b>6.</b></font> При первом подключении Android Auto попросит принять условия использования " +
                         "и предоставить доступ к уведомлениям. Выполните это на стоянке.<br><br>" +
@@ -626,7 +645,7 @@ public final class BelgeeMainActivity extends Activity {
 
                         "<font color='#E53935'><b>О ПРИЛОЖЕНИИ</b></font><br><br>" +
 
-                        "BelgeeBY — бесплатный независимый любительский проект. " +
+                        "AA-FreeTUGA — бесплатный независимый любительский проект. " +
                         "Приложение не связано с Neusoft, Geely, Belgee или Google. " +
                         "QDLink, Geely, Belgee и Android Auto являются товарными знаками своих владельцев " +
                         "и упоминаются для указания совместимости.<br><br>" +
@@ -636,7 +655,7 @@ public final class BelgeeMainActivity extends Activity {
 
                         "<font color='#E53935'><b>ВНИМАНИЕ!</b></font><br><br>" +
 
-                        "Используйте приложение на свой риск. BelgeeBY распространяется «как есть», без каких-либо гарантий. " +
+                        "Используйте приложение на свой риск. AA-FreeTUGA распространяется «как есть», без каких-либо гарантий. " +
                         "Авторы не отвечают за последствия использования, в том числе за неисправности телефона, " +
                         "головного устройства, автомобиля и дорожные ситуации.<br><br>" +
 
@@ -654,7 +673,7 @@ public final class BelgeeMainActivity extends Activity {
 
 // Заголовок
         TextView title = text(
-                "‹  Инструкция BelgeeBY",
+                "‹  Инструкция AA-FreeTUGA",
                 30, 0xFF42A5F5, true);
 
         title.setPadding(0, dp(10), 0, dp(16));
@@ -717,7 +736,7 @@ public final class BelgeeMainActivity extends Activity {
     }
 
     private void renderDonate() {
-        String cardNumber = "4916 9896 9484 5073";
+
 
         LinearLayout card = card();
 
@@ -726,7 +745,7 @@ public final class BelgeeMainActivity extends Activity {
         card.addView(heart);
 
         TextView title = text(
-                "Поддержать BelgeeBY", 18, TEXT, true);
+                "Поддержать AA-FreeTUGA", 18, TEXT, true);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
@@ -737,35 +756,17 @@ public final class BelgeeMainActivity extends Activity {
         body.setPadding(0, dp(12), 0, dp(16));
         card.addView(body);
 
-        TextView number = text(cardNumber, 22, TEXT, true);
-        number.setGravity(Gravity.CENTER);
-        number.setBackground(round(0xFF262B33, 14));
-        number.setPadding(dp(8), dp(24), dp(8), dp(24));
-        card.addView(number);
+        addDonateMethod(card, "БЕЛКАРТ",
+                "9112 3820 5020 2140",
+                "9112382050202140");
 
-        card.addView(button(
-                "Скопировать номер карты", true, v -> {
+        addDonateMethod(card, "СМП",
+                "375255233200",
+                "375255233200");
 
-                    ClipboardManager clipboard =
-                            (ClipboardManager) getSystemService(
-                                    Context.CLIPBOARD_SERVICE);
-
-                    if (clipboard != null) {
-                        clipboard.setPrimaryClip(
-                                ClipData.newPlainText(
-                                        "Номер карты",
-                                        cardNumber.replace(" ", "")
-                                )
-                        );
-
-                        ToastUtils.showToast(
-                                this,
-                                "Номер карты скопирован",
-                                Toast.LENGTH_SHORT,
-                                true
-                        );
-                    }
-                }));
+        addDonateMethod(card, "Сбер",
+                "9112 3880 1824 0353",
+                "9112388018240353");
 
         TextView note = text(
                 "Перевод можно выполнить в приложении вашего банка.",
@@ -786,7 +787,53 @@ public final class BelgeeMainActivity extends Activity {
 
         content.addView(card, cardLp());
     }
+    private void addDonateMethod(LinearLayout card, String label,
+                                 String displayValue, String copyValue) {
 
+        TextView heading = text(label, 14, TEXT, true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(6), 0, dp(4));
+        card.addView(heading);
+
+        TextView number = text(displayValue, 18, TEXT, true);
+        number.setGravity(Gravity.CENTER);
+        number.setBackground(round(0xFF262B33, 12));
+        number.setPadding(dp(6), dp(6), dp(6), dp(6));
+        card.addView(number);
+
+        View.OnClickListener copy = v -> {
+            ClipboardManager clipboard = (ClipboardManager)
+                    getSystemService(Context.CLIPBOARD_SERVICE);
+
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(
+                        ClipData.newPlainText(label, copyValue)
+                );
+
+                ToastUtils.showToast(
+                        this,
+                        "Скопировано",
+                        Toast.LENGTH_SHORT,
+                        true
+                );
+            }
+        };
+
+        Button copyButton = button("Скопировать", true, copy);
+        copyButton.setTextSize(13);
+        copyButton.setMinHeight(dp(48));
+        copyButton.setMinimumHeight(dp(48));
+        copyButton.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        lp.setMargins(0, dp(4), 0, 0);
+        card.addView(copyButton, lp);
+    }
     // ---------- Первая настройка ----------
 
     private void renderSetup() {

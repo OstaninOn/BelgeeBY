@@ -51,7 +51,13 @@ public final class UpdateCheck {
 
         return null;
     }
+    public static String changelog(Context context) {
+        if (availableVersion(context) == null) return "";
 
+        return prefs(context)
+                .getString("updateChangelog", "")
+                .trim();
+    }
     public static String downloadUrl(Context context) {
         return BelgeeUpdatePolicy.RELEASES_URL;
     }

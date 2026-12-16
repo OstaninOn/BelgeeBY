@@ -10,6 +10,33 @@ class AndroidAutoPreviewSessionTest {
     private val session = AndroidAutoPreviewSession { now }
 
     @Test
+    fun previewWidthStaysStableAfterTicketConsumptionAndClearsOnCancel() {
+        session.request(1920)
+        assertEquals(1920, session.activeWidth())
+        val ticket = session.take()
+        assertEquals(ticket, session.activeTicket())
+        now += 120_001L
+        assertEquals(1920, session.activeWidth())
+        session.cancel()
+        assertEquals(0, session.activeWidth())
+        assertEquals(0L, session.activeTicket())
+        session.request(1760)
+        assertEquals(1760, session.activeWidth())
+    }
+
+    @Test
+    fun unclaimedPreviewWidthExpiresAndReleaseClearsOwnership() {
+        session.request(1920)
+        now += 120_001L
+        assertEquals(0, session.activeWidth())
+        assertEquals(0L, session.activeTicket())
+        session.request(1760)
+        session.take()
+        session.releaseOwnership()
+        assertEquals(0, session.activeWidth())
+    }
+
+    @Test
     fun emptySessionHasNoTicketOrOwnership() {
         assertEquals(0L, session.take())
         assertFalse(session.isCurrent(0L))

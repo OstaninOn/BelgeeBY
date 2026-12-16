@@ -92,12 +92,12 @@
     <string name="ol_open_aa">Open Android Auto</string>
     <string name="ol_video_title">Video to the car screen</string>
     <string name="ol_video_transcode_note">Compatible: the phone re-encodes the picture for the car screen. Slower, but doesn’t depend on the head unit’s decoder.</string>
-    <string name="ol_video_direct_note">Direct: the Android Auto picture goes to the car without re-encoding — lower latency, sharper, and the phone runs cooler.</string>
-    <string name="ol_video_direct">Direct 1080p (sharpest)</string>
+    <string name="ol_video_direct_note">Atlas Pro: launcher and 1920 × 720 video stream, with Android Auto re-encoding.</string>
+    <string name="ol_video_direct">Atlas Pro (1920 × 720)</string>
     <string name="ol_video_direct_light">Direct 720p</string>
     <string name="ol_video_direct_small">Direct 480p (lower resolution)</string>
     <string name="ol_video_transcode">Compatible (more reliable)</string>
-    <string name="ol_video_hint">If the car screen stays black in direct mode, try 720p, then 480p; if that doesn’t help, choose compatible. Applies the next time you plug in the cable.</string>
+    <string name="ol_video_hint">If the car screen stays black in Atlas Pro mode, choose compatible. Applies the next time you plug in the cable.</string>
     <string name="ol_gap_video_title">Picture quality in GAP Smart Tool</string>
     <string name="ol_gap_video_note">Lower quality means less load on the head unit, phone and Wi-Fi; the Android Auto interface keeps its size, only softer.</string>
     <string name="ol_gap_video_1080">1080p — as on the screen</string>

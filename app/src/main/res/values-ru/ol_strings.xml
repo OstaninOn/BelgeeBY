@@ -43,7 +43,7 @@
     <string name="ol_check_aa_server">Сервер Android Auto</string>
     <string name="ol_check_aa_server_ok">работает</string>
     <string name="ol_check_aa_server_bad">включить</string>
-    <string name="ol_check_usb">BelgeeBY уже открывался по кабелю</string>
+    <string name="ol_check_usb">AA-FreeTUGA уже открывался по кабелю</string>
     <string name="ol_check_usb_bad">проверится в машине</string>
     <string name="ol_check_hotspot">GAP Smart Tool на связи</string>
     <string name="ol_check_hotspot_ok">да</string>
@@ -53,7 +53,7 @@
     <string name="ol_check_bt_bad">нет подключения</string>
 
     <string name="ol_terms_title">Условия использования</string>
-    <string name="ol_terms_text">1. BelgeeBY — бесплатная программа с открытым кодом (лицензия GNU AGPL-3.0). Вы можете пользоваться ею, изучать, изменять и распространять на условиях этой лицензии.\n\n2. Программа предоставляется «как есть», без каких-либо гарантий. Вы используете её на свой риск. Авторы не отвечают за любой ущерб — телефону, головному устройству, автомобилю, данным — и за последствия на дороге.\n\n3. Безопасность. Не отвлекайтесь от дороги. Настраивайте BelgeeBY и Android Auto только на стоянке. Соблюдайте ПДД.\n\n4. BelgeeBY — независимый проект и не связан с Geely, Neusoft (QDLink) или Google. Названия этих компаний и их продуктов — товарные знаки владельцев.\n\n5. BelgeeBY использует режим разработчика Android Auto. Google может изменить его в любой момент — тогда BelgeeBY может перестать работать.\n\n6. Данные. BelgeeBY не собирает и никуда не отправляет ваши данные. Журнал работы хранится на телефоне, передаёте его вы сами. Для проверки и загрузки обновлений приложение обращается к GitHub.</string>
+    <string name="ol_terms_text">1. AA-FreeTUGA — бесплатная программа с открытым кодом (лицензия GNU AGPL-3.0). Вы можете пользоваться ею, изучать, изменять и распространять на условиях этой лицензии.\n\n2. Программа предоставляется «как есть», без каких-либо гарантий. Вы используете её на свой риск. Авторы не отвечают за любой ущерб — телефону, головному устройству, автомобилю, данным — и за последствия на дороге.\n\n3. Безопасность. Не отвлекайтесь от дороги. Настраивайте AA-FreeTUGA и Android Auto только на стоянке. Соблюдайте ПДД.\n\n4. AA-FreeTUGA — независимый проект и не связан с Geely, Neusoft (QDLink) или Google. Названия этих компаний и их продуктов — товарные знаки владельцев.\n\n5. AA-FreeTUGA использует режим разработчика Android Auto. Google может изменить его в любой момент — тогда AA-FreeTUGA может перестать работать.\n\n6. Данные. AA-FreeTUGA не собирает и никуда не отправляет ваши данные. Журнал работы хранится на телефоне, передаёте его вы сами. Для проверки и загрузки обновлений приложение обращается к GitHub.</string>
     <string name="ol_terms_short">Условия</string>
     <string name="ol_terms_license">Полный текст лицензии: %1$s</string>
     <string name="ol_back">Назад</string>
@@ -62,16 +62,16 @@
 
     <string name="ol_setup_progress">Первая настройка · шаг %1$d из %2$d</string>
     <string name="ol_setup_0_title">Разрешения</string>
-    <string name="ol_setup_0_text">Уведомления — чтобы BelgeeBY работал в фоне со значком в шторке.\nМикрофон — для голосовых команд Android Auto.</string>
+    <string name="ol_setup_0_text">Уведомления — чтобы AA-FreeTUGA работал в фоне со значком в шторке.\nМикрофон — для голосовых команд Android Auto.</string>
     <string name="ol_setup_0_action">Выдать разрешения</string>
     <string name="ol_setup_1_title">Батарея и автозапуск</string>
     <string name="ol_setup_1_text">HyperOS выгружает фоновые приложения.\nПоставьте «Без ограничений» и включите автозапуск, иначе связь с машиной будет обрываться.</string>
     <string name="ol_setup_1_action">Открыть настройки батареи</string>
     <string name="ol_setup_2_title">Сервер Android Auto</string>
-    <string name="ol_setup_2_text">Android Auto → нажать 10 раз на номер версии → ⋮ → «Запустить сервер головного устройства».\nПосле перезагрузки телефона иногда нужно повторить — BelgeeBY напомнит.</string>
+    <string name="ol_setup_2_text">Android Auto → нажать 10 раз на номер версии → ⋮ → «Запустить сервер головного устройства».\nПосле перезагрузки телефона иногда нужно повторить — AA-FreeTUGA напомнит.</string>
     <string name="ol_setup_2_action">Открыть Android Auto</string>
     <string name="ol_setup_3_title">Кабель и выбор по умолчанию</string>
-    <string name="ol_setup_3_text">Подключите телефон кабелем к USB машины.\nAndroid спросит, чем открыть «QDriveLink» (на некоторых машинах — «AndroidLink») — выберите BelgeeBY и отметьте «Всегда».\nВ первый раз Android Auto попросит на телефоне принять условия и дать доступ к уведомлениям — сделайте это на стоянке.\nРодной QDLink лучше удалить.</string>
+    <string name="ol_setup_3_text">Подключите телефон кабелем к USB машины.\nAndroid спросит, чем открыть «QDriveLink» (на некоторых машинах — «AndroidLink») — выберите AA-FreeTUGA и отметьте «Всегда».\nВ первый раз Android Auto попросит на телефоне принять условия и дать доступ к уведомлениям — сделайте это на стоянке.\nРодной QDLink лучше удалить.</string>
     <string name="ol_setup_3_action">Понятно</string>
     <string name="ol_setup_3_gap_title">Точка доступа</string>
     <string name="ol_setup_3_gap_text">Включите на телефоне точку доступа (раздачу Wi-Fi) и подключите к ней ГУ: GAP Smart Tool → «Настройки» → «Wi-Fi» → сеть телефона. GAP Smart Tool находит телефон в этой сети сам.\nМобильный интернет для этого не нужен — раздача может быть и без него.</string>
@@ -85,19 +85,19 @@
 
     <string name="ol_launch">Запуск</string>
     <string name="ol_launch_risk">Используйте на свой риск: приложение распространяется «как есть», без гарантий. Не отвлекайтесь от дороги — настраивайте всё на стоянке.</string>
-    <string name="ol_launch_auto">BelgeeBY запускается сам, когда машина подключена кабелем и Android спросил, чем её открыть.</string>
+    <string name="ol_launch_auto">AA-FreeTUGA запускается сам, когда машина подключена кабелем и Android спросил, чем её открыть.</string>
     <string name="ol_setup_again">Пройти первую настройку заново</string>
-    <string name="ol_aa_note">Дополнительные настройки звука, микрофона и параметров Android Auto. Разрешение экрана, кодек и частота кадров настраиваются автоматически приложением BelgeeBY.</string>
+    <string name="ol_aa_note">Дополнительные настройки звука, микрофона и параметров Android Auto. Разрешение экрана, кодек и частота кадров настраиваются автоматически приложением AA-FreeTUGA.</string>
     <string name="ol_aa_advanced">Расширенные настройки Android Auto</string>
     <string name="ol_open_aa">Открыть Android Auto</string>
     <string name="ol_video_title">Видео на экран машины</string>
     <string name="ol_video_transcode_note">Совместимый: телефон перепаковывает картинку под экран машины. Медленнее, но не зависит от декодера ГУ.</string>
-    <string name="ol_video_direct_note">Прямой: картинка Android Auto идёт в машину без перепаковки — меньше задержка, чётче, телефон меньше греется.</string>
-    <string name="ol_video_direct">Прямой 1080p (Belgee или Geely Atlas)</string>
+    <string name="ol_video_direct_note">Atlas Pro: главное меню и видеопоток 1920 × 720, с перекодированием Android Auto.</string>
+    <string name="ol_video_direct">Belgee или Geely Atlas Pro</string>
     <string name="ol_video_direct_light">Прямой 720p</string>
     <string name="ol_video_direct_small">Прямой 480p (ниже разрешение)</string>
     <string name="ol_video_transcode">Совместимый (Belgee Х50 или Coolray)</string>
-    <string name="ol_video_hint">Если в прямом режиме на экране машины чёрный экран — выберите совместимый режим. Применяется при следующем подключении кабеля.</string>
+    <string name="ol_video_hint">Если в режиме Atlas Pro на экране машины чёрный экран или разрешение не подходит — выберите совместимый режим. Применяется при следующем подключении кабеля.</string>
     <string name="ol_gap_video_title">Качество картинки в GAP Smart Tool</string>
     <string name="ol_gap_video_note">Ниже качество — меньше нагрузка на ГУ, телефон и Wi-Fi; интерфейс Android Auto того же размера, только мягче.</string>
     <string name="ol_gap_video_1080">1080p — как на экране</string>
@@ -117,7 +117,7 @@
     <string name="ol_alerts">Подсказки</string>
     <string name="ol_plug_cable">Вставьте кабель в USB машины</string>
     <string name="ol_car_not_found">Машина не найдена. Вставьте кабель в USB машины</string>
-    <string name="ol_no_usb_permission">Нет разрешения на USB: переподключите кабель и выберите BelgeeBY</string>
+    <string name="ol_no_usb_permission">Нет разрешения на USB: переподключите кабель и выберите AA-FreeTUGA</string>
     <string name="ol_usb_busy">Не удалось открыть USB: переподключите кабель; если запущен родной QDLink — закройте его</string>
     <string name="ol_sim_unavailable">Имитатор ГУ %1$s недоступен: %2$s</string>
     <string name="ol_waiting_hu">Машина подключена, ждём ответа ГУ</string>
@@ -132,11 +132,11 @@
     <string name="ol_running_direct">Прямой режим %1$dp: поток Android Auto идёт на ГУ без перекодирования</string>
     <string name="ol_running_transcode">%1$d × %2$d · перекодирование %3$.1f Мбит/с</string>
     <string name="ol_video_paused">Машина приостановила видео</string>
-    <string name="ol_car_starting">BelgeeBY\nЗапускаем Android Auto…</string>
+    <string name="ol_car_starting">AA-FreeTUGA\nЗапускаем Android Auto…</string>
     <string name="ol_car_closed">Android Auto закрыт\nКоснитесь экрана, чтобы открыть снова</string>
     <string name="ol_permissions_in_settings">Разрешите «Уведомления» и «Микрофон» в настройках приложения и вернитесь</string>
     <string name="ol_donate">Поддержать</string>
-    <string name="ol_donate_title">Поддержать BelgeeBY</string>
+    <string name="ol_donate_title">Поддержать AA-FreeTUGA</string>
     <string name="ol_donate_text">Приложение бесплатное и останется бесплатным. Если оно вам помогает — можно поддержать автора любой суммой. Это добровольно и ни на что в приложении не влияет.</string>
     <string name="ol_donate_sbp">Перевести на карту</string>
     <string name="ol_donate_sbp_note">Откроется страница с номером карты Сбербанка</string>
@@ -145,7 +145,7 @@
     <string name="ol_output_title">Куда выводить Android Auto</string>
     <string name="ol_output_usb">По кабелю (QDLink)</string>
     <string name="ol_output_usb_note">штатный QDLink на ГУ</string>
-    <string name="ol_output_gap">BelgeeBY по Wi-Fi   (в разработке)</string>
+    <string name="ol_output_gap">AA-FreeTUGA по Wi-Fi   (в разработке)</string>
     <string name="ol_output_gap_note">Справа от меню GAP Smart Tool, без QDLink. Нужны точка доступа телефона и GAP Smart Tool на ГУ. Через QDLink по кабелю в этом режиме не подключаемся</string>
     <string name="ol_gap_off_title">Вывод в GAP Smart Tool выключен</string>
     <string name="ol_gap_off">Нажмите «Включить» или выберите вывод в «Настройках»</string>
@@ -154,13 +154,13 @@
     <string name="ol_gap_running">Android Auto в GAP Smart Tool</string>
     <string name="ol_gap_running_detail">Путь: Wi-Fi, точка доступа телефона · интерфейс %1$d×%2$d</string>
     <string name="ol_gap_aa_starting">GAP Smart Tool подключён, запускаем Android Auto</string>
-    <string name="ol_gap_aa_failed">Android Auto не запустился — откройте BelgeeBY и включите снова</string>
+    <string name="ol_gap_aa_failed">Android Auto не запустился — откройте AA-FreeTUGA и включите снова</string>
     <string name="ol_gap_port_failed">Не открылся порт для GAP Smart Tool: %1$s</string>
     <string name="ol_gap_start">Включить</string>
     <string name="ol_launcher_browser">Браузер</string>
     <string name="ol_launcher_locked">Браузер и YouTube недоступны до реализации проверки стоянки.</string>
     <string name="ol_launcher_unavailable">Недоступно</string>
-    <string name="ol_launcher_open">Открыть меню BelgeeBY</string>
+    <string name="ol_launcher_open">Открыть меню AA-FreeTUGA</string>
     <string name="ol_launcher_close">Вернуться в Android Auto</string>
     <string name="ol_launcher_aa_ready">Android Auto готов</string>
     <string name="ol_launcher_aa_closed">Android Auto закрыт — нажмите его иконку, чтобы открыть снова</string>

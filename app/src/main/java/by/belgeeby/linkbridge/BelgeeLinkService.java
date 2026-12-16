@@ -710,9 +710,15 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
         }
         String mode = videoMode();
         // Режим — локально: в поля direct/directSize — только вместе с публикацией экрана, после проверки сеанса.
-        boolean isDirect = !VIDEO_TRANSCODE.equals(mode);
+        // Atlas Pro uses a dedicated 1920x720 composed projection. Other modes stay unchanged.
+        boolean atlasMenu = VIDEO_DIRECT.equals(mode);
+        boolean isDirect = !VIDEO_TRANSCODE.equals(mode) && !atlasMenu;
+        if (atlasMenu) {
+            v.width = 1920;
+            v.height = 720;
+        }
         DirectProjection.Size size = directSize(mode);
-        CarScreen screen = new CarScreen(carWidth, carHeight, CAR_DPI, new CarScreen.Sink() {
+        CarScreen screen = new CarScreen(v.width, v.height, CAR_DPI, new CarScreen.Sink() {
             @Override
             public void onEncoderFailed(String why) {
                 // Картинка на ГУ застыла бы навсегда, а статус врал бы «работает»: закрываем показ с причиной.
@@ -782,7 +788,12 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                     }
                 });
             } else {
-                CarProjection.show(this, screen);
+                if (atlasMenu) {
+                    s.setFrameSize(screen.width(), screen.height());
+                    EventLog.add("Atlas Pro: projection " + screen.width() + "x" + screen.height()
+                            + ", HU requested " + carWidth + "x" + carHeight);
+                }
+                CarProjection.show(this, screen, atlasMenu, carWidth, carHeight);
             }
             sendAap(AapService.ACTION_START_SELF_MODE);
         }
@@ -917,8 +928,8 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
             // Показ начинается с SPS/PPS и ключевого кадра: обычные кадры до них декодер ГУ показать не может.
             outbox.waitKeyFrame = true;
             requestKeyFrame();
-            videoWidth = v.width;
-            videoHeight = v.height;
+            videoWidth = !direct && v.frameWidth > 0 ? v.frameWidth : v.width;
+            videoHeight = !direct && v.frameHeight > 0 ? v.frameHeight : v.height;
             // «Совместимый» режим: кодировщик — на битрейт, который просит ГУ (меньше нагрев и загрузка USB), но не
             // ниже MIN_BITRATE.
             if (!direct && v.bitRate > 0) {

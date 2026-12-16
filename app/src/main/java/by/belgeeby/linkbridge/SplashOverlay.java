@@ -48,7 +48,7 @@ final class SplashOverlay {
         for (int i = 0; i < streaks.length; i++) {
             View s = new View(c);
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0x0000C853, 0xFF00C853, 0xFFE53935});
+                    new int[]{0x00FFFFFF, 0xFFFFFFFF, 0xFFE53935});
             g.setCornerRadius(dp);
             s.setBackground(g);
             s.setAlpha(0f);
@@ -61,9 +61,9 @@ final class SplashOverlay {
 
         LinearLayout word = new LinearLayout(c);
         word.setOrientation(LinearLayout.HORIZONTAL);
-        TextView over = label(c, "Belgee", 0xFF00C853);
-        TextView link = label(c, "BY", 0xFFE53935);
-        int overWidth = (int) Math.ceil(over.getPaint().measureText("Belgee"));
+        TextView over = label(c, "Free", 0xFFFFFFFF);
+        TextView link = label(c, "TUGA", 0xFFE53935);
+        int overWidth = (int) Math.ceil(over.getPaint().measureText("Free"));
         // «Overtake» прижат к букве L и показывается по мере роста рамки — словно выезжает из неё.
         FrameLayout clip = new FrameLayout(c);
         clip.setClipChildren(true);

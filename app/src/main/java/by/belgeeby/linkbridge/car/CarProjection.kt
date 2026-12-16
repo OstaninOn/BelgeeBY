@@ -42,7 +42,11 @@ import by.belgeeby.linkbridge.link.EventLog
  * Делает то же, что экран проекции Open Headunit: отдаёт свою поверхность декодеру видео AA,
  * запускает чтение после рукопожатия, просит видеофокус и пересчитывает касания в координаты AA.
  */
-class CarProjection private constructor(context: Context, display: Display) :
+class CarProjection private constructor(
+    context: Context, display: Display,
+    private val atlasMenu: Boolean,
+    private val huWidth: Int, private val huHeight: Int
+) :
     Presentation(context, display), IProjectionView.Callbacks, VideoDimensionsListener {
 
     private val app = App.provide(context)
@@ -80,7 +84,7 @@ class CarProjection private constructor(context: Context, display: Display) :
             gravity = Gravity.CENTER
         }
         root.addView(splash, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        launcher = CarLauncherView(context, ::requestAuto, ::hasVerifiedParking)
+        launcher = CarLauncherView(context, ::requestAuto, ::hasVerifiedParking, atlasMenu)
         root.addView(launcher, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         launcher.startMenu()
         showSplash(context.getString(R.string.ol_car_starting))
@@ -196,7 +200,16 @@ class CarProjection private constructor(context: Context, display: Display) :
         val canSendAuto = !closed && splash.visibility != android.view.View.VISIBLE &&
             w > 0 && h > 0 && view.width > 0 && view.height > 0 &&
             commManager.connectionState.value is CommManager.ConnectionState.TransportStarted
-        for (e in pointers.apply(f)) {
+        // QDLink coordinates are in the HU projection area; the Atlas canvas may differ.
+        val frame = if (atlasMenu && huWidth > 0 && huHeight > 0 &&
+            launcher.width > 0 && launcher.height > 0 &&
+            (launcher.width != huWidth || launcher.height != huHeight)) {
+            TouchPointers.Frame(f.action, f.id, f.pointers.map {
+                it.copy(x = it.x * launcher.width / huWidth,
+                    y = it.y * launcher.height / huHeight)
+            })
+        } else f
+        for (e in pointers.apply(frame)) {
             if (e.action == MotionEvent.ACTION_DOWN) {
                 launcherGesture = e.pointers.firstOrNull()?.let { launcher.ownsDown(it) } == true
                 autoGesture = !launcherGesture && canSendAuto
@@ -263,14 +276,15 @@ class CarProjection private constructor(context: Context, display: Display) :
 
         /** Показать Android Auto на экране машины (с любого потока). */
         @JvmStatic
-        fun show(context: Context, screen: CarScreen) = main.post {
+        fun show(context: Context, screen: CarScreen, atlasMenu: Boolean,
+                 huWidth: Int, huHeight: Int) = main.post {
             // Показ привязан к своему экрану: если до исполнения кабель переподключили и экран сменился,
             // старая презентация не создаётся и не перепишет настройки нового показа.
             if (CarScreen.current() !== screen) return@post
             val display = screen.display() ?: return@post
             if (current != null) return@post
             try {
-                current = CarProjection(context.applicationContext, display).also { it.show() }
+                current = CarProjection(context.applicationContext, display, atlasMenu, huWidth, huHeight).also { it.show() }
                 EventLog.add("Экран машины: окно Android Auto открыто на дисплее #${display.displayId}")
             } catch (e: Exception) {
                 EventLog.error("окно Android Auto на экране машины", e)

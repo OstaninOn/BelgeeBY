@@ -107,6 +107,11 @@
         android:maxSdkVersion="32"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Access to photos for the in-car wallpaper gallery. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+
     <application
         android:name=".App"
         android:hardwareAccelerated="true"
@@ -520,6 +525,11 @@
             android:foregroundServiceType="connectedDevice|microphone" />
         <!-- Local interactive phone preview; not an external projection endpoint. -->
         <activity
+            android:name="by.belgeeby.linkbridge.car.WallpaperPickerActivity"
+            android:exported="false"
+            android:theme="@style/OlTheme" />
+        <activity
+
             android:name="by.belgeeby.linkbridge.car.PhonePreviewActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
