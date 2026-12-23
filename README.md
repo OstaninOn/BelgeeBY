@@ -80,4 +80,4 @@ GNU Affero General Public License v3.0. Сторонние компоненты 
 
 ---
 
-**AA-FreeTUGA — Бесплатно. Открытый исходный код.**
+**AA-FreeTUGA — Бесплатно.**
