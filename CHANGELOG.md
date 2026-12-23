@@ -1,6 +1,10 @@
 # AA-FreeTUGA — история изменений / Changelog
 
-## 1.6.4 — текущая версия / Current version
+## 1.6.5 — текущая версия / Current version
+- Публикация соответствующих исходников на GitHub.
+- Publication of corresponding source code on GitHub.
+
+## 1.6.4
 
 - Обновление оформления рабочего стола, виджетов и настроек.
 - Updated launcher appearance, widgets and settings.

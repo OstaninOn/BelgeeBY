@@ -7,7 +7,7 @@
 Android Auto • QDLink • CarbitLink
 
 ![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)
-![Version](https://img.shields.io/badge/Version-1.6.4-blue)
+![Version](https://img.shields.io/badge/Version-1.6.5-blue)
 ![License](https://img.shields.io/badge/License-AGPL--3.0-orange)
 ![Open Source](https://img.shields.io/badge/Open-Source-green)
 
