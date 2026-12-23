@@ -94,3 +94,11 @@ key.properties
 .env
 .env.*
 .kotlin/
+
+# FreeTUGA - local secrets and backups
+*.bak
+*.backup
+*.orig
+keystore.properties
+signing.properties
+*.key

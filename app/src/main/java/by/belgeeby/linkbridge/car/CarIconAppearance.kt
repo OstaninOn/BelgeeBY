@@ -8,7 +8,8 @@ import kotlin.math.*
 
 internal enum class CarIconStyle(val title: String) {
     STANDARD("Стандарт"), ROUNDED("Закруглённые"), CIRCLE("Круглые"),
-    GLASS("Прозрачные"), NEON("Неоновые"), PLAIN("Без фона");
+    GLASS("Прозрачные"), NEON("Неоновые"), PLAIN("Без фона"),
+    FT_SQUARE("Квадратные 3D"), FT_WHITE("Белые 3D"), FT_GLOSS("Глянец");
     companion object {
         fun read(value: String?) = values().firstOrNull { it.name == value } ?: STANDARD
     }
@@ -18,13 +19,50 @@ internal enum class CarIconKind(val title: String, val color: Int, val original:
     BROWSER("Браузер", 0xFF00C853.toInt(), R.drawable.belgee_menu_browser, R.drawable.belgee_menu_browser_noname),
     YOUTUBE("YouTube", 0xFFFF3030.toInt(), R.drawable.belgee_menu_youtube, R.drawable.belgee_menu_youtube_noname),
     AUTO("Android Auto", 0xFF448AFF.toInt(), R.drawable.belgee_menu_auto, R.drawable.belgee_menu_auto_noname),
-    SETTINGS("Настройки", 0xFF00C853.toInt(), R.drawable.belgee_menu_settings, R.drawable.belgee_menu_settings_noname)
+    SETTINGS("Настройки", 0xFF00C853.toInt(), R.drawable.belgee_menu_settings, R.drawable.belgee_menu_settings_noname),
+    MUSIC("Яндекс Музыка", 0xFFFFCF38.toInt(), 0, 0)
 }
 
 /** Keeps the approved original artwork; alternate styles are vector drawings. */
 internal class CarIconArt(context: Context) {
     private val bitmaps = HashMap<Int, Bitmap>()
     private val resources = context.resources
+    fun pack(style: CarIconStyle, kind: CarIconKind): Int = when (style) {
+        CarIconStyle.FT_SQUARE -> when (kind) {
+            CarIconKind.BROWSER -> R.drawable.ft5_square_browser
+            CarIconKind.YOUTUBE -> R.drawable.ft5_square_youtube
+            CarIconKind.MUSIC -> R.drawable.ft5_square_music
+            CarIconKind.AUTO -> R.drawable.ft5_square_navigator
+            CarIconKind.SETTINGS -> R.drawable.ft5_square_settings
+        }
+        CarIconStyle.FT_WHITE -> when (kind) {
+            CarIconKind.BROWSER -> R.drawable.ft5_white_browser
+            CarIconKind.YOUTUBE -> R.drawable.ft5_white_youtube
+            CarIconKind.MUSIC -> R.drawable.ft5_white_music
+            CarIconKind.AUTO -> R.drawable.ft5_white_navigator
+            CarIconKind.SETTINGS -> R.drawable.ft5_white_settings
+        }
+        CarIconStyle.FT_GLOSS -> when (kind) {
+            CarIconKind.BROWSER -> R.drawable.ft5_gloss_browser
+            CarIconKind.YOUTUBE -> R.drawable.ft5_gloss_youtube
+            CarIconKind.MUSIC -> R.drawable.ft5_gloss_music
+            CarIconKind.AUTO -> R.drawable.ft5_gloss_navigator
+            CarIconKind.SETTINGS -> R.drawable.ft5_gloss_settings
+        }
+        else -> 0
+    }
+
+    fun packedImage(id: Int): Bitmap? {
+        bitmaps[id]?.let { return it }
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(resources,id,opts)
+        opts.inJustDecodeBounds = false
+        opts.inSampleSize = if (opts.outWidth >= 1024) 2 else 1
+        val bitmap = BitmapFactory.decodeResource(resources,id,opts) ?: return null
+        bitmaps[id] = bitmap
+        return bitmap
+    }
+
     fun image(id: Int): Bitmap? {
         bitmaps[id]?.let { return it }
         val image = BitmapFactory.decodeResource(resources, id) ?: return null
@@ -37,7 +75,8 @@ internal class CarIconDrawable(
     private val art: CarIconArt,
     private val kind: CarIconKind,
     private val style: CarIconStyle,
-    private val showName: Boolean
+    private val showName: Boolean,
+    private val iconScale: Float = 1f
 ) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var drawableAlpha = 255
@@ -62,7 +101,7 @@ internal class CarIconDrawable(
         if (bounds.isEmpty) return
         val saved = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-        val s = min(bounds.width()/470f, bounds.height()/319f)
+        val s = min(bounds.width()/470f, bounds.height()/319f) * iconScale.coerceIn(0.01f,1f)
         canvas.translate((bounds.width()-470f*s)/2f, (bounds.height()-319f*s)/2f)
         canvas.scale(s,s)
         // A single layer applies alpha to the entire icon, not each overlapping shape.
@@ -70,7 +109,29 @@ internal class CarIconDrawable(
             val lp = Paint().apply { alpha = drawableAlpha; colorFilter = filter }
             canvas.saveLayer(0f,0f,470f,319f,lp)
         } else -1
-        if (style == CarIconStyle.STANDARD) {
+        val asset = art.pack(style,kind)
+        if (asset != 0) {
+            val bitmap = art.packedImage(asset)
+            if (bitmap != null) {
+                val size = if (showName) 253f else 314f
+                val left = (470f-size)*.5f
+                val top = if (showName) 1f else 2.5f
+                fill(Color.WHITE)
+                canvas.drawBitmap(bitmap,null,RectF(left,top,left+size,top+size),p)
+                if (showName) {
+                    p.typeface = Typeface.create("sans-serif-medium",Typeface.NORMAL)
+                    p.textAlign = Paint.Align.CENTER
+                    p.textSize = 38f
+                    p.setShadowLayer(5f,0f,2f,Color.BLACK)
+                    canvas.drawText(kind.title,235f,298f,p)
+                    p.clearShadowLayer()
+                }
+                if (layer >= 0) canvas.restoreToCount(layer)
+                canvas.restoreToCount(saved)
+                return
+            }
+        }
+        if (style == CarIconStyle.STANDARD && kind.original != 0) {
             val b = art.image(if (showName) kind.original else kind.noName)
             if (b != null) {
                 fill(Color.WHITE)
@@ -129,6 +190,9 @@ internal class CarIconDrawable(
                 path(c,0xFFC6E4FF.toInt(),0f,-54f,0f,35f,-49f,55f)
                 path(c,Color.WHITE,0f,-54f,49f,55f,0f,35f)
             }
+            CarIconKind.MUSIC -> {
+                drawMusicStar(c,p,0f,0f,94f)
+            }
             CarIconKind.SETTINGS -> {
                 fill(color)
                 for (i in 0 until 8) {
@@ -140,4 +204,27 @@ internal class CarIconDrawable(
             }
         }
     }
+}
+
+
+// Asymmetric yellow burst based on the mark in the supplied desktop photo.
+internal fun drawMusicStar(c:Canvas,p:Paint,x:Float,y:Float,r:Float){
+    val star=Path()
+    val radii=floatArrayOf(.89f,.85f,.95f,.89f,1f,.91f,.86f,1f,.93f,1f,.87f,.9f)
+    for(i in 0 until 24){
+        val angle=Math.toRadians(i*15.0-8.0)
+        val len=r*if(i%2==0)radii[i/2] else .44f
+        val px=x+cos(angle).toFloat()*len
+        val py=y+sin(angle).toFloat()*len
+        if(i==0)star.moveTo(px,py)else star.lineTo(px,py)
+    }
+    star.close()
+    val paint=Paint(p).apply{
+        style=Paint.Style.FILL_AND_STROKE
+        strokeJoin=Paint.Join.ROUND
+        strokeWidth=r*.045f
+        shader=null
+        color=0xFFFFE600.toInt()
+    }
+    c.drawPath(star,paint)
 }

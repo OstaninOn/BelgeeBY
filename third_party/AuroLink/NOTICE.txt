@@ -1,0 +1,8 @@
+AA-FreeTUGA USB adapter — 2026-12-19
+AdbTransport.kt, CarTransport.kt, CarScreenInfo.kt, MirrorChannels.kt and PxcChannel.kt
+under by/belgeeby/linkbridge/carbit are adapted from the supplied AuroLink-main archive.
+AuroLink https://github.com/ErmolinSA/AuroLink
+Based on CarAALink https://github.com/JObersi10/CarAALink
+GPL-3.0, see LICENSE in this directory. Original notices retained.
+Changes: package and lifecycle integration, diagnostics, stream limit, framing,
+capability validation, AA-FreeTUGA projection, video scheduling and touch dispatch.

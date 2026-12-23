@@ -71,7 +71,7 @@
     <string name="ol_setup_2_text">Android Auto → нажать 10 раз на номер версии → ⋮ → «Запустить сервер головного устройства».\nПосле перезагрузки телефона иногда нужно повторить — AA-FreeTUGA напомнит.</string>
     <string name="ol_setup_2_action">Открыть Android Auto</string>
     <string name="ol_setup_3_title">Кабель и выбор по умолчанию</string>
-    <string name="ol_setup_3_text">Подключите телефон кабелем к USB машины.\nAndroid спросит, чем открыть «QDriveLink» (на некоторых машинах — «AndroidLink») — выберите AA-FreeTUGA и отметьте «Всегда».\nВ первый раз Android Auto попросит на телефоне принять условия и дать доступ к уведомлениям — сделайте это на стоянке.\nРодной QDLink лучше удалить.</string>
+    <string name="ol_setup_3_text">Подключите телефон кабелем к USB машины.\nAndroid спросит, чем открыть «QDriveLink», «AndroidLink» или «CarbitDriverOversea» — выберите AA-FreeTUGA и отметьте «Всегда».\nВ первый раз Android Auto попросит на телефоне принять условия и дать доступ к уведомлениям — сделайте это на стоянке.\nВыберите на ГУ соответствующий режим USB.</string>
     <string name="ol_setup_3_action">Понятно</string>
     <string name="ol_setup_3_gap_title">Точка доступа</string>
     <string name="ol_setup_3_gap_text">Включите на телефоне точку доступа (раздачу Wi-Fi) и подключите к ней ГУ: GAP Smart Tool → «Настройки» → «Wi-Fi» → сеть телефона. GAP Smart Tool находит телефон в этой сети сам.\nМобильный интернет для этого не нужен — раздача может быть и без него.</string>
@@ -90,7 +90,11 @@
     <string name="ol_aa_note">Дополнительные настройки звука, микрофона и параметров Android Auto. Разрешение экрана, кодек и частота кадров настраиваются автоматически приложением AA-FreeTUGA.</string>
     <string name="ol_aa_advanced">Расширенные настройки Android Auto</string>
     <string name="ol_open_aa">Открыть Android Auto</string>
-    <string name="ol_video_title">Видео на экран машины</string>
+    <string name="ol_usb_modes">QDLink / CarbitLink · видео по USB</string>
+    <string name="ol_video_universal">Универсальный (все авто)</string>
+    <string name="ol_universal_note">QDLink и CarbitLink по USB. Меню и касания подстраиваются под размер изображения. На нестандартных экранах возможны поля.</string>
+    <string name="ol_universal_hint">Для применения режима переподключите USB.</string>
+    <string name="ol_video_title">QDLink · видео на экран машины</string>
     <string name="ol_video_transcode_note">Совместимый: телефон перепаковывает картинку под экран машины. Медленнее, но не зависит от декодера ГУ.</string>
     <string name="ol_video_direct_note">Atlas Pro: главное меню и видеопоток 1920 × 720, с перекодированием Android Auto.</string>
     <string name="ol_video_direct">Belgee или Geely Atlas Pro</string>
@@ -118,7 +122,7 @@
     <string name="ol_plug_cable">Вставьте кабель в USB машины</string>
     <string name="ol_car_not_found">Машина не найдена. Вставьте кабель в USB машины</string>
     <string name="ol_no_usb_permission">Нет разрешения на USB: переподключите кабель и выберите AA-FreeTUGA</string>
-    <string name="ol_usb_busy">Не удалось открыть USB: переподключите кабель; если запущен родной QDLink — закройте его</string>
+    <string name="ol_usb_busy">Не удалось открыть USB: переподключите кабель; закройте другое приложение, занявшее USB</string>
     <string name="ol_sim_unavailable">Имитатор ГУ %1$s недоступен: %2$s</string>
     <string name="ol_waiting_hu">Машина подключена, ждём ответа ГУ</string>
     <string name="ol_hu_silent">ГУ не видит телефон</string>
@@ -143,8 +147,8 @@
     <string name="ol_donate_thanks">Спасибо!</string>
     <string name="ol_donate_open_failed">Ссылка не открылась: %1$s</string>
     <string name="ol_output_title">Куда выводить Android Auto</string>
-    <string name="ol_output_usb">По кабелю (QDLink)</string>
-    <string name="ol_output_usb_note">штатный QDLink на ГУ</string>
+    <string name="ol_output_usb">USB · QDLink / CarbitLink</string>
+    <string name="ol_output_usb_note">Выбор по USB-аксессуару головного устройства</string>
     <string name="ol_output_gap">AA-FreeTUGA по Wi-Fi   (в разработке)</string>
     <string name="ol_output_gap_note">Справа от меню GAP Smart Tool, без QDLink. Нужны точка доступа телефона и GAP Smart Tool на ГУ. Через QDLink по кабелю в этом режиме не подключаемся</string>
     <string name="ol_gap_off_title">Вывод в GAP Smart Tool выключен</string>

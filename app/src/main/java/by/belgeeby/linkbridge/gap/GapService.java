@@ -40,6 +40,8 @@ import by.belgeeby.linkbridge.AaServer;
 import by.belgeeby.linkbridge.BelgeeMainActivity;
 import by.belgeeby.linkbridge.BelgeeLinkService;
 import by.belgeeby.linkbridge.car.CarScreen;
+import by.belgeeby.linkbridge.car.CarProjection;
+import by.belgeeby.linkbridge.link.Packets;
 import by.belgeeby.linkbridge.car.DirectProjection;
 import by.belgeeby.linkbridge.car.TouchPointers;
 import by.belgeeby.linkbridge.link.EventLog;
@@ -55,6 +57,10 @@ public final class GapService extends Service {
     public static final String ACTION_STOP = "by.belgeeby.linkbridge.GAP_STOP";
     public static final String PREF_OUTPUT = "output";
     /** Качество картинки в GAP: прямой 1080p / 720p / 480p (значения — как у кабельного режима видео). */
+    public static final String PREF_GAP_MENU = "gapMenuV1";
+    public static boolean menuEnabled(Context context) {
+        return LinkPreferences.get(context).getBoolean(PREF_GAP_MENU, true);
+    }
     public static final String PREF_GAP_VIDEO = "gapVideo";
     /** Место для AA, которое GAP прислал при последнем подключении («1724×640»). */
     public static final String PREF_GAP_SCREEN = "gapScreen";
@@ -82,6 +88,7 @@ public final class GapService extends Service {
     private Client client;
     private PowerManager.WakeLock wakeLock;
     private CarScreen screen;
+    private boolean usingMenu; // under lock; captured once per HELLO
     private final Object lock = new Object();
 
     /** «Стоп» нажат руками — сама служба при открытии приложения не поднимается, до «Включить». */
@@ -348,6 +355,8 @@ public final class GapService extends Service {
         private volatile long lastIn = System.currentTimeMillis();
         /** Что ушло в GAP последним; проверка и отправка — под {@link #geometryLock}: тик и поток видео. */
         private int[] sentGeometry;
+        private volatile int[] menuGeometry;
+        private volatile boolean menuLive;
         private final Object geometryLock = new Object();
         private String sentStatus;
         private boolean keyAsked;
@@ -373,7 +382,8 @@ public final class GapService extends Service {
             // Чтение, проверка и отправка — одним шагом: иначе тик отправил бы прочитанную раньше (устаревшую) после
             // свежей или запомнил бы новую, не успев отправить, — и поток видео пустил бы SPS первым.
             synchronized (geometryLock) {
-                int[] g = DirectProjection.geometry();
+                int[] local = menuGeometry;
+                int[] g = local != null ? local : DirectProjection.geometry();
                 if (!Arrays.equals(g, sentGeometry)) {
                     sentGeometry = g;
                     EventLog.add("GAP Smart Tool: кадр AA " + g[0] + "x" + g[1] + ", поля " + g[2] + "x" + g[3]);
@@ -388,7 +398,10 @@ public final class GapService extends Service {
          * сам притормаживает при заминке Wi-Fi (как с беспроводной машиной) — кадры не копятся и не выбрасываются.
          */
         void video(byte[] data, int off, int len, boolean key) {
-            boolean config = len > 4 && (data[off + 4] & 31) == 7;
+            sendFrame(data, off, len, key, len > 4 && (data[off + 4] & 31) == 7);
+        }
+
+        private void sendFrame(byte[] data, int off, int len, boolean key, boolean config) {
             if (waitKey && !key && !config) {
                 return;
             }
@@ -493,7 +506,8 @@ public final class GapService extends Service {
                                 if (client != this || !open) {
                                     return;
                                 }
-                                DirectProjection.touch(f);
+                                if (menuGeometry != null) CarProjection.touch(f);
+                                else DirectProjection.touch(f);
                             }
                             break;
                         case GapProtocol.ACK:
@@ -502,7 +516,9 @@ public final class GapService extends Service {
                         case GapProtocol.KEYFRAME:
                             // Обычные кадры не останавливаем: пока ждёт ключевой, GAP отбрасывает их сам, а запоздавший
                             // запрос (GAP уже восстановился) иначе заморозил бы исправную картинку до следующего IDR.
-                            DirectProjection.requestKeyFrame();
+                            synchronized (lock) {
+                                if (client == this && open && hello) requestVideoKey();
+                            }
                             break;
                         default:
                             break;
@@ -581,6 +597,15 @@ public final class GapService extends Service {
         }
 
         /** Под lock. */
+        private void requestVideoKey() {
+            if (menuGeometry == null) {
+                DirectProjection.requestKeyFrame();
+            } else if (screen != null) {
+                screen.requestKeyFrame();
+                CarProjection.redraw();
+            }
+        }
+
         private void tick() {
             CommManager.ConnectionState aa = App.Companion.provide(GapService.this).getCommManager().getConnectionState().getValue();
             boolean up = aa instanceof CommManager.ConnectionState.TransportStarted;
@@ -588,7 +613,7 @@ public final class GapService extends Service {
                 if (!keyAsked) {
                     // AA уже работал до этого подключения: кадры идут только при изменениях — нужен ключевой сейчас.
                     keyAsked = true;
-                    DirectProjection.requestKeyFrame();
+                    requestVideoKey();
                 }
                 int[] g = sendGeometry();
                 status("");
@@ -597,12 +622,12 @@ public final class GapService extends Service {
                 }
             } else if (!AaServer.isListening()) {
                 String how = getString(R.string.ol_how_to_start);
-                status(how);
+                status(menuGeometry == null ? how : "");
                 setState(BelgeeLinkService.State.HANDSHAKE, how.replace('\n', ' '));
             } else {
                 boolean failed = aa instanceof CommManager.ConnectionState.Error
                         || aa instanceof CommManager.ConnectionState.Disconnected;
-                status(getString(R.string.ol_gap_aa_starting));
+                status(menuGeometry == null ? getString(R.string.ol_gap_aa_starting) : "");
                 // Пока AA не на связи — не «работает», даже если только что работал.
                 setState(BelgeeLinkService.State.HANDSHAKE, getString(R.string.ol_gap_aa_starting));
                 if (failed) {
@@ -622,6 +647,49 @@ public final class GapService extends Service {
         /** Свой HELLO принят: до него тик не трогает общий AA (экран мог остаться от прежнего клиента). */
         private boolean hello;
 
+        // The encoder reports full menu frames, without AA margins. GAP sends
+        // touches in this frame space. CarProjection scales them exactly once.
+        private CarScreen startMenu(int sw, int sh) {
+            int w = sw & ~1;
+            int h = sh & ~1;
+            if (w < 100 || h < 100) return null;
+            final int[] dimensions = new int[]{w, h, 0, 0};
+            CarScreen composed = new CarScreen(w, h, 160, new CarScreen.Sink() {
+                @Override public void onCodecConfig(byte[] config) {
+                    if (menuLive && menuGeometry == dimensions)
+                        sendFrame(config, 0, config.length, false, true);
+                }
+                @Override public void onFrame(byte[] data, int off, int len, boolean key) {
+                    if (menuLive && menuGeometry == dimensions) sendFrame(data, off, len, key, false);
+                }
+                @Override public void onEncoderFailed(String why) {
+                    if (menuLive && menuGeometry == dimensions) {
+                        EventLog.add("GAP: сбой кодировщика меню " + why);
+                        try { sock.close(); } catch (IOException ignored) { }
+                    }
+                }
+            });
+            Packets.Video params = new Packets.Video();
+            params.width = w;
+            params.height = h;
+            params.frameRate = CarScreen.FRAME_RATE;
+            params.frameInterval = 2;
+            params.bitRate = Math.max(1500000, Math.min(8000000, w*h*4));
+            menuGeometry = dimensions;
+            menuLive = true;
+            try {
+                composed.start(GapService.this, params);
+                if (composed.display() == null) throw new IllegalStateException("Нет дисплея GAP");
+                return composed;
+            } catch (Exception failure) {
+                menuLive = false;
+                composed.stop();
+                menuGeometry = null;
+                EventLog.error("GAP: меню недоступно, прямой вывод AA", failure);
+                return null;
+            }
+        }
+
         private void hello(int version, int w, int h) {
             EventLog.add("GAP Smart Tool: протокол " + version + ", экран для Android Auto " + w + "x" + h);
             if (w < 100 || h < 100) {
@@ -637,13 +705,22 @@ public final class GapService extends Service {
                 if (client != this || !open || !running) {
                     return;
                 }
+                menuLive = false;
                 stopScreen();
+                menuGeometry = null;
                 LinkPreferences.get(GapService.this).edit().putString(PREF_GAP_SCREEN, w + "×" + h).apply();
                 DirectProjection.Size size = BelgeeLinkService.directSize(videoMode(GapService.this));
                 float fit = DirectProjection.fit(w, h, size);
                 int sw = Math.round(w * fit);
                 int sh = Math.round(h * fit);
-                CarScreen sc = new CarScreen(sw, sh, 160, new CarScreen.Sink() {
+                // Announce the touch protocol before starting either source of video.
+                send(GapProtocol.INFO, GapProtocol.u16s(GapProtocol.VERSION));
+                synchronized (geometryLock) { sentGeometry = null; }
+                waitKey = true;
+                CarScreen sc = menuEnabled(GapService.this) ? startMenu(sw, sh) : null;
+                usingMenu = sc != null;
+                if (!usingMenu) {
+                    sc = new CarScreen(sw, sh, 160, new CarScreen.Sink() {
                     @Override
                     public void onCodecConfig(byte[] spsPps) {
                     }
@@ -656,14 +733,19 @@ public final class GapService extends Service {
                     public void onEncoderFailed(String why) {
                     }
                 });
-                sc.startDirect(GapService.this);
+                    sc.startDirect(GapService.this);
+                }
                 sc.publish();
                 screen = sc;
                 clientConnected = true;
                 wakeLock.acquire();
-                // Своя версия — раньше видео: GAP выберет формат касаний до первого кадра, а не посреди жеста.
-                send(GapProtocol.INFO, GapProtocol.u16s(GapProtocol.VERSION));
-                DirectProjection.start(GapService.this, sw, sh, size, this::video, true, fit);
+                if (usingMenu) {
+                    sendGeometry();
+                    CarProjection.show(GapService.this, sc, false, sc.width(), sc.height(), true);
+                    requestVideoKey();
+                } else {
+                    DirectProjection.start(GapService.this, sw, sh, size, this::video, true, fit);
+                }
                 hello = true;
                 keyAsked = false;
                 // AA ещё работает с прошлого подключения (Wi-Fi переподключился быстрее закрытия старого клиента):
@@ -684,6 +766,7 @@ public final class GapService extends Service {
                     return;
                 }
                 open = false;
+                menuLive = false;
                 EventLog.add("GAP Smart Tool: отключился — " + why);
                 synchronized (window) {
                     window.notifyAll();
@@ -711,7 +794,9 @@ public final class GapService extends Service {
     /** Под lock. */
     private void stopScreen() {
         if (screen != null) {
-            DirectProjection.stop();
+            if (usingMenu) CarProjection.close();
+            else DirectProjection.stop();
+            usingMenu = false;
             screen.stop();
             screen = null;
         }

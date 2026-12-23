@@ -45,7 +45,7 @@ import by.belgeeby.linkbridge.link.EventLog
 class CarProjection private constructor(
     context: Context, display: Display,
     private val atlasMenu: Boolean,
-    private val huWidth: Int, private val huHeight: Int
+    private val huWidth: Int, private val huHeight: Int, private val universal: Boolean
 ) :
     Presentation(context, display), IProjectionView.Callbacks, VideoDimensionsListener {
 
@@ -56,6 +56,10 @@ class CarProjection private constructor(
     private lateinit var view: ProjectionView
     private lateinit var splash: TextView
     private lateinit var launcher: CarLauncherView
+    private var atlasTraceLeft = 12
+    private val atlasVideoY = atlasMenu && huWidth == 1920 && huHeight == 590
+    private val atlasLeftDock = atlasMenu && huWidth == 1760 && huHeight == 720
+    private var viewport: UniversalViewport? = null
     private var launcherGesture = false
     private var autoGesture = false
     private var splashGeneration = 0
@@ -85,7 +89,38 @@ class CarProjection private constructor(
         }
         root.addView(splash, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         launcher = CarLauncherView(context, ::requestAuto, ::hasVerifiedParking, atlasMenu)
-        root.addView(launcher, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (universal) {
+            val backdrop = android.view.View(context).apply { setBackgroundColor(Color.BLACK) }
+            launcher.universalBackdrop = backdrop
+            root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+            // The AA surface stays at its native negotiated size. Only the launcher
+            // (including widgets, web panels and music) uses the logical canvas.
+            val host = object : FrameLayout(context) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val w = android.view.View.MeasureSpec.getSize(widthMeasureSpec)
+                    val h = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
+                    val old = viewport
+                    if (w > 0 && h > 0 && (old == null || old.width != w || old.height != h)) {
+                        val v = UniversalViewport(w, h, huWidth, huHeight)
+                        viewport = v
+                        launcher.layoutParams.width = v.logicalWidth
+                        launcher.layoutParams.height = v.logicalHeight
+                        launcher.pivotX = 0f
+                        launcher.pivotY = 0f
+                        launcher.scaleX = v.scale
+                        launcher.scaleY = v.scale
+                        launcher.translationX = v.left
+                        launcher.translationY = v.top
+                        EventLog.add("Universal USB: ${huWidth}x${huHeight} -> ${w}x${h}, menu ${v.logicalWidth}x${v.logicalHeight}, scale ${v.scale}, offset ${v.left},${v.top}")
+                    }
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                }
+            }
+            host.addView(launcher, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+            root.addView(host, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            root.addView(launcher, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
         launcher.startMenu()
         showSplash(context.getString(R.string.ol_car_starting))
         nudgePixel = android.view.View(context).apply { setBackgroundColor(Color.BLACK) }
@@ -200,27 +235,50 @@ class CarProjection private constructor(
         val canSendAuto = !closed && splash.visibility != android.view.View.VISIBLE &&
             w > 0 && h > 0 && view.width > 0 && view.height > 0 &&
             commManager.connectionState.value is CommManager.ConnectionState.TransportStarted
-        // QDLink coordinates are in the HU projection area; the Atlas canvas may differ.
+        // Legacy QDLink declares a 590 px viewport but reports video Y values up to 661.
+        // Keep the same coordinate system for hit testing, launcher and Android Auto.
+        val sourceH = if (atlasVideoY) 720 else huHeight
         val frame = if (atlasMenu && huWidth > 0 && huHeight > 0 &&
             launcher.width > 0 && launcher.height > 0 &&
-            (launcher.width != huWidth || launcher.height != huHeight)) {
+            (launcher.width != huWidth || launcher.height != sourceH)) {
             TouchPointers.Frame(f.action, f.id, f.pointers.map {
                 it.copy(x = it.x * launcher.width / huWidth,
-                    y = it.y * launcher.height / huHeight)
+                    y = it.y * launcher.height / sourceH)
             })
         } else f
-        for (e in pointers.apply(frame)) {
+        val v = viewport
+        if (universal && v == null) return
+        // CarbitBridge already converted native touch coordinates to encoder pixels.
+        // QDLink reports the negotiated projection area. Keep AA in surface pixels.
+        val surfaceFrame = if (v == null) frame else TouchPointers.Frame(
+            frame.action, frame.id, frame.pointers.map {
+                it.copy(x = v.surfaceX(it.x), y = v.surfaceY(it.y))
+            })
+        for (e in pointers.apply(surfaceFrame)) {
+            val menuEvent = if (v == null) e else TouchPointers.Event(
+                e.action, e.actionIndex, e.pointers.map {
+                    it.copy(x = v.menuX(it.x), y = v.menuY(it.y))
+                })
             if (e.action == MotionEvent.ACTION_DOWN) {
-                launcherGesture = e.pointers.firstOrNull()?.let { launcher.ownsDown(it) } == true
+                val first = menuEvent.pointers.firstOrNull()
+                launcherGesture = first != null && launcher.ownsDown(first)
+                // Never let a tap in a black band reach the hidden AA surface.
+                if (launcherGesture && v != null && first != null && !v.inside(first.x, first.y)) {
+                    launcherGesture = false
+                    autoGesture = false
+                    continue
+                }
                 autoGesture = !launcherGesture && canSendAuto
             }
             if (launcherGesture) {
-                launcher.handleTouch(e)
+                launcher.handleTouch(menuEvent)
             } else if (autoGesture && canSendAuto) {
                 val mapped = e.pointers.map {
                     val p = TouchCoordinateMapper.map(
-                        rawX = it.x,
-                        rawY = it.y,
+                        rawX = if (atlasMenu) atlasAutoX(
+                            it.x, launcher.x, view.x, view.width, atlasLeftDock
+                        ) else it.x,
+                        rawY = if (atlasVideoY) (it.y + launcher.y - view.y).coerceIn(0f, (view.height - 1).toFloat()) else it.y,
                         inputSurfaceWidth = view.width.toFloat(),
                         inputSurfaceHeight = view.height.toFloat(),
                         negotiatedWidth = w,
@@ -231,6 +289,15 @@ class CarProjection private constructor(
                         hudMirroring = false
                     )
                     Triple(it.id, p.x, p.y)
+                }
+                if (atlasMenu && e.action == MotionEvent.ACTION_DOWN && atlasTraceLeft > 0) {
+                    atlasTraceLeft--
+                    val raw = f.pointers.firstOrNull { it.id == f.id }
+                    val out = mapped.firstOrNull { it.first == f.id }
+                    EventLog.add("AtlasTap HU=${huWidth}x$huHeight source=${huWidth}x$sourceH " +
+                        "raw=${raw?.x},${raw?.y} surface=${view.width}x${view.height} " +
+                        "AA=${w}x$h margin=${HeadUnitScreenConfig.getWidthMargin()}x${HeadUnitScreenConfig.getHeightMargin()} " +
+                        "mapped=${out?.second},${out?.third}")
                 }
                 commManager.send(TouchEvent(SystemClock.elapsedRealtime(), e.action, e.actionIndex, mapped))
             } else {
@@ -277,14 +344,14 @@ class CarProjection private constructor(
         /** Показать Android Auto на экране машины (с любого потока). */
         @JvmStatic
         fun show(context: Context, screen: CarScreen, atlasMenu: Boolean,
-                 huWidth: Int, huHeight: Int) = main.post {
+                 huWidth: Int, huHeight: Int, universal: Boolean) = main.post {
             // Показ привязан к своему экрану: если до исполнения кабель переподключили и экран сменился,
             // старая презентация не создаётся и не перепишет настройки нового показа.
             if (CarScreen.current() !== screen) return@post
             val display = screen.display() ?: return@post
             if (current != null) return@post
             try {
-                current = CarProjection(context.applicationContext, display, atlasMenu, huWidth, huHeight).also { it.show() }
+                current = CarProjection(context.applicationContext, display, atlasMenu, huWidth, huHeight, universal).also { it.show() }
                 EventLog.add("Экран машины: окно Android Auto открыто на дисплее #${display.displayId}")
             } catch (e: Exception) {
                 EventLog.error("окно Android Auto на экране машины", e)
@@ -333,4 +400,21 @@ class CarProjection private constructor(
             }
         }
     }
+}
+
+// Atlas: raw QDLink coordinates have already been scaled into the launcher.
+// Both views have the same FrameLayout parent. Translate into AA layout space
+// before TouchCoordinateMapper accounts for video fit and negotiated margins.
+private fun atlasAutoX(x: Float, menuLeft: Float, aaLeft: Float, aaWidth: Int, adjustDock: Boolean): Float {
+    if (aaWidth <= 0) return x
+    val local = (x + menuLeft - aaLeft).coerceIn(0f, aaWidth.toFloat())
+    // If the actual AA bounds are inset, use that geometry without adding a bias.
+    if (!adjustDock || kotlin.math.abs(menuLeft - aaLeft) >= 1f) return local
+    // Coincident origins provide no measurement of the HU's touch bias.
+    // Estimate a quarter of the 64px dock icon on a 1920-wide frame.
+    val unit = aaWidth / 1920f
+    val pos = local / unit
+    if (pos >= 240f || pos <= 0f) return local
+    val weight = minOf(1f, pos / 32f, (240f - pos) / 144f)
+    return local + 16f * unit * weight
 }

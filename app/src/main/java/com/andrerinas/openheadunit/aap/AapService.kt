@@ -68,6 +68,7 @@ import com.andrerinas.openheadunit.connection.carkey.CarKeysManager
 import com.andrerinas.openheadunit.connection.wifi.NetworkDiscovery
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.MediaMetadataCompat
+import by.belgeeby.linkbridge.car.FtPlayback
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.session.MediaButtonReceiver
 import com.andrerinas.openheadunit.connection.usb.UsbDeviceCompat
@@ -511,6 +512,7 @@ class AapService : Service() {
         mediaMetadataDecodeJob?.cancel()
         mediaMetadataDecodeJob = null
         lastAaMediaMetadata = null
+        FtPlayback.clear()
         cachedAaAlbumArtBitmap = null
         mediaNotification.cancel()
         applyPlaceholderMediaMetadata()
@@ -538,7 +540,8 @@ class AapService : Service() {
     private fun onAaMediaMetadataFromPhone(meta: MediaPlayback.MediaMetaData, session: AaPresentationSession) {
         if (!acceptPresentationSession(session)) return
         lastAaMediaMetadata = meta
-        if (!shouldSyncAaMediaMetadata()) return
+        FtPlayback.metadata(meta.song, meta.artist, meta.album,
+            if (meta.hasDurationSeconds()) meta.durationSeconds.protoUint32ToLong() * 1000L else 0L)
         // Avoid showing a previous track's art with new title/artist until decode finishes.
         cachedAaAlbumArtBitmap = null
         scheduleApplyAaMediaMetadata(meta)
@@ -552,6 +555,8 @@ class AapService : Service() {
         val isPlayingFromStatus = resolveIsPlayingFromStatus(status)
         lastAaPlaybackIsPlaying = isPlayingFromStatus
         mediaSessionIsPlaying = isPlayingFromStatus
+        FtPlayback.status(status.mediaSource, isPlayingFromStatus,
+            if (status.hasPlaybackSeconds()) lastAaPlaybackPositionMs else null)
 
         if (!shouldSyncAaMediaMetadata()) return
         updateMediaSessionState(isPlayingFromStatus)
@@ -587,9 +592,10 @@ class AapService : Service() {
             if (!isActive) return@launch
             withContext(Dispatchers.Main) {
                 if (isDestroying || !session.isActive || aaPresentationSession !== session) return@withContext
-                if (!shouldSyncAaMediaMetadata()) return@withContext
                 // Drop stale decode results if newer metadata arrived while we were decoding.
                 if (lastAaMediaMetadata !== meta) return@withContext
+                FtPlayback.artwork(bitmap)
+                if (!shouldSyncAaMediaMetadata()) return@withContext
                 cachedAaAlbumArtBitmap = bitmap
                 applyAaMediaMetadataToSession(meta, bitmap)
                 updateMediaNotification(meta)
@@ -1758,6 +1764,7 @@ class AapService : Service() {
         mediaMetadataDecodeJob?.cancel()
         mediaMetadataDecodeJob = null
         lastAaMediaMetadata = null
+        FtPlayback.clear()
         lastAaPlaybackPositionMs = 0L
         reconnectPlayback.onDisconnected(
             lastAaPlaybackIsPlaying,
@@ -2995,6 +3002,7 @@ class AapService : Service() {
 
     @SuppressLint("WrongConstant")
     override fun onDestroy() {
+        FtPlayback.clear()
         AppLog.i("AapService destroying... (wakeLock held=${bootWakeLock?.isHeld == true})")
         FloatingButtonManager.removeOverlay(this)
         isDestroying = true

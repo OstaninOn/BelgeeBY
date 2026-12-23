@@ -1,106 +1,83 @@
-# Конфиденциальность / Privacy — OvertakeLink
+# Политика конфиденциальности / Privacy — AA-FreeTUGA
 
-[English below](#english)
+[English](#english)
 
-OvertakeLink (`io.github.queryparams.overtakelink`) **не собирает, не хранит у себя на серверах и никому
-не передаёт** данные пользователя. У проекта нет серверов, аналитики и рекламы.
+Редакция: 24 декабря 2026 г. • Приложение: `by.belgeeby.app`
 
-## Разрешения и для чего они
+## Обработка данных
 
-- **Микрофон.** Используется, только когда Android Auto открывает голосовой ввод (Ассистент,
-  ответ на сообщение). Звук передаётся в Android Auto на этом же телефоне и не сохраняется.
-- **Уведомления.** Значок работы в шторке с кнопкой «Остановить» и подсказки (сервер Android Auto выключен, ГУ не
-  видит телефон).
-- **Местоположение.** OvertakeLink его не запрашивает: навигация Android Auto использует GPS телефона
-  напрямую. Встроенный приёмник Android Auto (из Open Headunit) умеет передавать координаты в
-  Android Auto, если вы сами выдадите разрешение в его расширенных настройках; тогда последняя
-  позиция хранится в настройках приложения на телефоне (для ночного режима и быстрого старта) и
-  никуда не отправляется, в журнал координаты не попадают. Удаляется вместе с приложением.
-- **USB и Bluetooth.** Связь с головным устройством машины. Из кнопок руля OvertakeLink принимает только
-  голосовую (если машина передаёт её по Bluetooth) — чтобы открыть Ассистента; «вперёд/назад» идут от машины к
-  телефону по Bluetooth напрямую.
-- **Установка приложений.** Только для обновления самого OvertakeLink по кнопке «Скачать и
-  установить»; Android спрашивает это разрешение отдельно.
+AA-FreeTUGA предназначено для подключения телефона к мультимедийной системе автомобиля. Приложение обрабатывает данные для работы интерфейса, подключения, диагностики и выбранных пользователем функций. Некоторые функции обращаются к сторонним интернет-сервисам.
 
-## Журнал работы
+## Разрешения и функции
 
-OvertakeLink ведёт журнал внутри приложения, чтобы можно было разобраться с проблемой. Копии (до 5)
-сохраняются в `Загрузки/OvertakeLink` по «Сохранить лог» и после каждого сеанса по кабелю; «Очистить» эти копии не
-удаляет. В журнале есть модель телефона, служебные сообщения головного устройства и встроенного приёмника Android
-Auto, при выводе в GAP Smart Tool — IP-адрес ГУ в сети телефона и, среди прочего, **Bluetooth-адрес машины**. Журнал никуда не отправляется сам — только если вы приложите его
-к сообщению. Перед публикацией в открытом доступе (например, в Issues на GitHub) адрес можно
-удалить из файла.
+- **Местоположение:** используется для виджетов погоды и скорости при наличии разрешения Android. Скорость рассчитывается на основе данных GPS телефона. Встроенный приёмник Android Auto также может использовать местоположение в зависимости от настроек.
+- **Погода:** при включённом виджете координаты округляются до двух десятичных знаков и передаются по HTTPS сервису [Open-Meteo](https://open-meteo.com/) для получения температуры, влажности, скорости ветра и погодных условий. При обычной непрерывной работе попытки запроса разделены интервалом не менее 15 минут; после изменения состояния виджета возможен новый запрос. Сервис также получает сетевые данные, включая IP-адрес. Отключение виджета прекращает новые запросы этой функции; уже начатый запрос может завершиться.
+- **Микрофон:** используется для голосового ввода Android Auto.
+- **USB, Bluetooth и сеть:** используются для подключения к головному устройству, передачи изображения, звука и управляющих событий в зависимости от режима подключения.
+- **Уведомления и медиасессии:** используются для отображения состояния приложения и управления воспроизведением. При предоставлении доступа к уведомлениям Android приложение может обращаться к активным медиасессиям, включая название композиции, исполнителя, состояние воспроизведения и доступные команды управления.
+- **Изображения и настройки:** используются для выбора пользовательских обоев и сохранения оформления. Виджеты также могут получать уровень заряда, состояние зарядки, громкость и яркость.
+- **Установка приложений:** используется для установки скачанных обновлений AA-FreeTUGA с разрешения пользователя.
+- **Фоновая работа:** системные разрешения могут использоваться для поддержания подключения и работы служб приложения.
 
-## Сеть
+## Интернет-сервисы
 
-- Android Auto и OvertakeLink общаются внутри телефона (localhost).
-- При выводе в GAP Smart Tool OvertakeLink передаёт картинку Android Auto на ГУ через точку доступа телефона
-  (TCP-порт 47621) и принимает касания; подключения из сетей с выходом в интернет отклоняются.
-- Для проверки обновлений OvertakeLink при открытии (не чаще раза в 10 минут) и по кнопке «Проверить обновления» обращается к GitHub (`api.github.com`). При этом
-  GitHub, как любой сайт, видит IP-адрес телефона, а приложение сообщает ему только своё название и версию.
-- По кнопке «Скачать и установить» файл новой версии скачивается с GitHub (загрузчиком Android, если он не отключён);
-  файл лежит в папке приложения и удаляется при следующем открытии OvertakeLink после установки или когда выйдет
-  версия новее.
-- «Поддержать» (только в русском интерфейсе) открывает экран поддержки в приложении; кнопка «Перевести по СБП» на
-  нём открывает страницу перевода на сайте Сбербанка (в браузере или банковском приложении — как настроен телефон);
-  приложение само ничего туда не передаёт.
-- Карта выбора места в расширенных настройках встроенного приёмника загружает фрагменты карты с OpenStreetMap
-  (`tile.openstreetmap.org`): сервер видит IP-адрес телефона и показываемый участок карты.
-- Данные, которые обрабатывает сам Android Auto, регулируются политикой Google.
+- **GitHub:** приложение обращается к `raw.githubusercontent.com` за манифестом обновлений и к GitHub для загрузки APK. GitHub получает обычные сетевые данные запроса. [Политика GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Встроенный браузер, YouTube и Яндекс Музыка:** при использовании этих функций соответствующие сайты могут получать IP-адрес, поисковые запросы, cookies, данные сеанса и другие сведения согласно своим политикам. [Google и YouTube](https://policies.google.com/privacy), [Яндекс](https://yandex.ru/legal/confidential/).
+- **Android Auto:** обработка данных самим Android Auto регулируется политикой Google.
+- **Другие внешние страницы:** при переходе по внешним ссылкам действуют политики соответствующих сервисов. В унаследованных функциях выбора местоположения могут использоваться карты OpenStreetMap.
+
+## Диагностический журнал
+
+Журнал хранится в памяти (до 5000 строк), системном журнале Android (logcat) и локальном кэше приложения. Для файлов предусмотрена ротация с порогом 8 МиБ и сохранением предыдущего файла. Журнал может содержать версию приложения, время событий, сведения о подключении, устройствах, ошибки и технические сообщения. Некоторые идентификаторы и секреты маскируются, однако полная анонимизация не гарантируется.
+
+Функция экспорта журнала сохраняет текстовый файл по запросу пользователя в `Downloads/FreeTUGA/`. Сам механизм EventLog не отправляет журнал по сети. Полная очистка внутреннего журнала удаляет предыдущий файл и очищает текущий файл и память; она не удаляет ранее экспортированные копии или системный logcat. Перед отправкой журнала другим людям или публикацией в GitHub Issues проверьте его и удалите конфиденциальные сведения.
+
+## Управление данными
+
+Пользователь может отключать виджеты, отзывать разрешения через настройки Android, очищать данные и кэш приложения, удалять экспортированные файлы и само приложение. Удаление приложения не обязательно удаляет файлы в общей папке загрузок или данные, ранее переданные сторонним сервисам. Управление такими данными осуществляется согласно правилам соответствующих сервисов.
 
 ## Вопросы
 
-[Issues проекта на GitHub](https://github.com/queryParams/OvertakeLink/issues).
+[GitHub Issues — AA-FreeTUGA](https://github.com/OstaninOn/BelgeeBY/issues). Не публикуйте конфиденциальные данные в открытых обращениях.
 
 ---
 
 ## English
 
-OvertakeLink (`io.github.queryparams.overtakelink`) **does not collect, store on its own servers or
-share** user data. The project has no servers, analytics or ads.
+Revision: 24 December 2026 • Application: `by.belgeeby.app`
 
-### Permissions and what they are for
+### Data processing
 
-- **Microphone.** Used only when Android Auto opens voice input (the Assistant, replying to a
-  message). The audio goes to Android Auto on the same phone and is not stored.
-- **Notifications.** The status icon with the “Stop” button and hints (Android Auto server is off, the head unit
-  does not see the phone).
-- **Location.** OvertakeLink does not request it: Android Auto navigation uses the phone’s GPS
-  directly. The built-in Android Auto receiver (from Open Headunit) can pass coordinates to Android
-  Auto if you grant the permission yourself in its advanced settings; the last position is then kept
-  in the app’s settings on the phone (for night mode and a faster start), is not sent anywhere and
-  never goes into the log. It is deleted together with the app.
-- **USB and Bluetooth.** Connection to the car’s head unit. Of the steering wheel buttons,
-  OvertakeLink receives only the voice button (if the car sends it over Bluetooth) to open the Assistant;
-  next/previous go from the car to the phone over Bluetooth directly.
-- **Installing apps.** Only to update OvertakeLink itself with the “Download and install” button;
-  Android asks for this permission separately.
+AA-FreeTUGA connects a phone to a vehicle infotainment system. It processes data to operate the interface, connectivity, diagnostics and user-selected features. Some features contact third-party internet services.
 
-### Log
+### Permissions and features
 
-OvertakeLink keeps a log inside the app to help troubleshoot problems. Copies (up to 5) are saved to
-`Downloads/OvertakeLink` by “Save log” and after each cable session; “Clear” does not delete these copies. The log
-contains the phone model, service messages from the head unit and the built-in Android Auto receiver, with output to
-GAP Smart Tool the head unit’s IP address on the phone’s network and, among others, **the car’s Bluetooth address**. The log is never sent by itself — only if you attach it to a report. Before publishing it
-(for example, in GitHub Issues) you can remove the address from the file.
+- **Location:** used for weather and speed widgets when Android permission is granted. Speed is derived from phone GPS data. The built-in Android Auto receiver may also use location depending on its settings.
+- **Weather:** when the widget is enabled, coordinates rounded to two decimal places are sent over HTTPS to [Open-Meteo](https://open-meteo.com/) to retrieve temperature, humidity, wind speed and weather conditions. During normal continuous operation, request attempts are at least 15 minutes apart; changes in widget state may trigger a new request. The service also receives network data, including the IP address. Disabling the widget stops new requests from this feature; an existing request may finish.
+- **Microphone:** used for Android Auto voice input.
+- **USB, Bluetooth and networking:** used for head unit connectivity and transmission of images, audio and control events depending on the connection mode.
+- **Notifications and media sessions:** used to display application status and control playback. When Android notification access is granted, the application may access active media sessions, including track title, artist, playback state and available controls.
+- **Images and settings:** used to select custom wallpapers and save appearance preferences. Widgets may also access battery level, charging state, volume and brightness.
+- **Installing applications:** used to install downloaded AA-FreeTUGA updates with user permission.
+- **Background operation:** system permissions may be used to maintain connections and application services.
 
-### Network
+### Internet services
 
-- Android Auto and OvertakeLink talk inside the phone (localhost).
-- With output to GAP Smart Tool, OvertakeLink sends the Android Auto picture to the head unit over the phone’s Wi-Fi
-  hotspot (TCP port 47621) and accepts touches back; connections from networks with internet access are refused.
-- To check for updates, OvertakeLink contacts GitHub (`api.github.com`) when opened (at most once every 10 minutes) and with the “Check for updates” button. Like any
-  website, GitHub sees the phone’s IP address; the app sends only its name and version.
-- With the “Download and install” button, the new version’s file is downloaded from GitHub (by Android’s download
-  manager unless it is disabled); the file stays in the app’s folder and is deleted the next time OvertakeLink opens
-  after the installation, or once a newer version is out.
-- “Support” (Russian interface only) opens a support screen in the app; its SBP transfer button opens the
-  Sberbank transfer page (in the browser or a banking app, depending on the phone); the app itself sends nothing
-  there.
-- The location picker map in the built-in receiver’s advanced settings loads map tiles from OpenStreetMap
-  (`tile.openstreetmap.org`): the server sees the phone’s IP address and the map area shown.
-- Data processed by Android Auto itself is governed by Google’s policy.
+- **GitHub:** the application contacts `raw.githubusercontent.com` for the update manifest and GitHub to download APKs. GitHub receives ordinary network request data. [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Built-in browser, YouTube and Yandex Music:** when used, these websites may receive IP addresses, search queries, cookies, session data and other information according to their own policies. [Google and YouTube](https://policies.google.com/privacy), [Yandex](https://yandex.ru/legal/confidential/).
+- **Android Auto:** data processed by Android Auto itself is governed by Google's privacy policy.
+- **Other external pages:** external links are subject to the respective services' policies. Inherited location-picker features may use OpenStreetMap maps.
+
+### Diagnostic log
+
+The log is stored in memory (up to 5,000 lines), Android system log (logcat) and the local application cache. Files rotate at an 8 MiB threshold, retaining the previous file. Logs may contain application version, event times, connection and device information, errors and technical messages. Certain identifiers and secrets are masked, but complete anonymization is not guaranteed.
+
+The log export feature saves a text file in `Downloads/FreeTUGA/` at the user's request. The EventLog mechanism itself does not transmit logs over the network. Full internal log clearing removes the previous file and clears the current file and memory; it does not remove previously exported copies or system logcat entries. Review and remove confidential information before sharing logs or publishing them in GitHub Issues.
+
+### Data controls
+
+Users can disable widgets, revoke permissions in Android settings, clear application data and cache, delete exported files and uninstall the application. Uninstalling does not necessarily remove files in shared downloads or data previously transmitted to third-party services. Such data is governed by the respective services' policies.
 
 ### Questions
 
-[Project Issues on GitHub](https://github.com/queryParams/OvertakeLink/issues).
+[GitHub Issues — AA-FreeTUGA](https://github.com/OstaninOn/BelgeeBY/issues). Do not publish confidential information in public reports.

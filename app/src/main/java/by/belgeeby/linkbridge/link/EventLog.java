@@ -22,7 +22,7 @@ import java.util.Locale;
 
 /**
  * Журнал: в памяти (для экрана), в logcat и в файл приложения.
- * Файл переживает падения; выгрузка в «Загрузки» перезаписывает один и тот же файл за запуск.
+ * Файл переживает падения; в «Загрузки» попадает только по запросу.
  * Процесс может стартовать до разблокировки телефона (приёмник загрузки), когда файлы приложения
  * ещё недоступны: тогда файл открывается при первой записи после разблокировки.
  * Частые одинаковые сообщения (сердцебиения ГУ, повторы AA — чаще раза в {@link #RAPID_MS}) пишутся полностью в
@@ -39,10 +39,19 @@ public final class EventLog {
     private static long version;
     private static File file;
     private static BufferedWriter writer;
-    private static Uri exportUri;
+    private static final String APP_VERSION = com.andrerinas.openheadunit.BuildConfig.VERSION_NAME;
+    private static final String BASE = "FreeTUGA-" + APP_VERSION + "-" + com.andrerinas.openheadunit.BuildConfig.VERSION_CODE;
+    private static final java.util.regex.Pattern BRAND = java.util.regex.Pattern.compile(
+            "(?i)com[.]andrerinas[.]openheadunit|by[.]belgeeby(?:[.]app)?|belgeeby|overtake[ _-]?link|open[ _-]?head[ _-]?unit");
+    private static final java.util.regex.Pattern IDS = java.util.regex.Pattern.compile(
+            "(?i)([\"'](?:CarUUID|ProjectID|PhoneUUID|DeviceID|password|passphrase|token)[\"']\\s*:\\s*[\"'])[^\"']*");
+    private static String clean(String message) {
+        String text = BRAND.matcher(message).replaceAll("FreeTUGA");
+        return text.indexOf(':') < 0 ? text : IDS.matcher(text).replaceAll("$1***");
+    }
     /** Строк в памяти, ещё не записанных в файл. */
     private static int unsaved;
-    private static String exportName;
+
     /** Повтор того же сообщения раньше этого — только в счётчик. */
     private static final long REPEAT_WINDOW_MS = 60_000;
     /** Повтор сворачивается, только если пришёл раньше этого после предыдущего: события сеанса идут реже. */
@@ -65,11 +74,12 @@ public final class EventLog {
         if (file != null) {
             return;
         }
-        file = new File(context.getFilesDir(), "belgeeby-log.txt");
+        file = new File(context.getCacheDir(), BASE + ".txt");
         android.os.HandlerThread t = new android.os.HandlerThread("ol-log");
         t.start();
         flusher = new android.os.Handler(t.getLooper());
         open();
+        add("FreeTUGA " + APP_VERSION + " · " + new SimpleDateFormat("dd.MM.yyyy", Locale.US).format(new Date()));
         // Падение приложения — в журнал: иначе после вылета в нём не видно, что случилось.
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
@@ -89,7 +99,7 @@ public final class EventLog {
     private static boolean open() {
         try {
             if (file.length() > MAX_FILE) {
-                File old = new File(file.getParentFile(), "belgeeby-log.old.txt");
+                File old = new File(file.getParentFile(), BASE + ".old.txt");
                 old.delete();
                 file.renameTo(old);
             }
@@ -115,6 +125,7 @@ public final class EventLog {
     }
 
     public static synchronized void add(String msg) {
+        msg = clean(String.valueOf(msg));
         long now = System.currentTimeMillis();
         long[] seen = recent.get(msg);
         if (seen != null && now - seen[2] < RAPID_MS && now - seen[0] < REPEAT_WINDOW_MS) {
@@ -242,164 +253,108 @@ public final class EventLog {
         version++;
     }
 
-    /** Копирует файл журнала в Download/OvertakeLink/ (один файл на запуск приложения). */
+    /** Export a bounded snapshot on the user's explicit request. */
     public static String export(Context context) throws Exception {
-        return export(context, false);
-    }
-
-    private static String export(Context context, boolean retried) throws Exception {
         synchronized (EXPORT) {
-            return exportLocked(context, retried);
-        }
-    }
-
-    private static String exportLocked(Context context, boolean retried) throws Exception {
-        // Под журналом — только снимок: итоги повторов, сброс буфера и длина файла. Чтение и запись копии — вне его,
-        // чтобы потоки USB/AA и экран не ждали выгрузку.
-        long len;
-        String memory = null;
-        java.io.FileInputStream opened = null;
-        java.io.FileInputStream openedOld = null;
-        long oldLen = 0;
-        synchronized (EventLog.class) {
-            writeRepeatTotals();
-            if (writer != null) {
-                writer.flush();
-            }
-            len = file != null && unsaved == 0 && file.exists() ? file.length() : -1;
-            if (len < 0) {
-                memory = tail(MAX_LINES);
-            } else {
-                // Открыт под журналом: ротация потом лишь переименует этот же файл — читаем его, а не новый.
-                // Очистка (wipeFile) ждёт конца выгрузки.
-                opened = new java.io.FileInputStream(file);
-                // Прежняя часть (файл перевалил за лимит и ушёл в .old) — тоже в выгрузку, открыта под тем же замком:
-                // ротация между открытиями не подменит её текущей частью.
-                File old = new File(file.getParentFile(), "belgeeby-log.old.txt");
-                if (old.exists()) {
-                    oldLen = old.length();
-                    openedOld = new java.io.FileInputStream(old);
-                }
-            }
-        }
-        byte[] data;
-        if (memory != null) {
-            data = memory.getBytes(StandardCharsets.UTF_8);
-        } else {
-            byte[] head = new byte[0];
-            if (openedOld != null) {
-                head = new byte[(int) Math.min(oldLen, MAX_FILE * 2)];
-                try (java.io.FileInputStream in = openedOld) {
-                    int off = 0;
-                    int n;
-                    while (off < head.length && (n = in.read(head, off, head.length - off)) > 0) {
-                        off += n;
-                    }
-                    if (off < head.length) {
-                        head = java.util.Arrays.copyOf(head, off);
-                    }
-                }
-            }
-            data = new byte[(int) Math.min(len, MAX_FILE * 2)];
-            try (java.io.FileInputStream in = opened) {
-                int off = 0;
-                int n;
-                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) {
-                    off += n;
-                }
-                if (off < data.length) {
-                    data = java.util.Arrays.copyOf(data, off);
-                }
-            }
-            if (head.length > 0) {
-                byte[] all = new byte[head.length + data.length];
-                System.arraycopy(head, 0, all, 0, head.length);
-                System.arraycopy(data, 0, all, head.length, data.length);
-                data = all;
-            }
-        }
-        if (exportUri == null) {
-            exportName = "belgeeby-log-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt";
+            android.content.ContentResolver resolver = context.getContentResolver();
+            String name = "FreeTUGA-" + APP_VERSION + "-" +
+                    new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".txt";
             ContentValues values = new ContentValues();
-            values.put(MediaStore.Downloads.DISPLAY_NAME, exportName);
+            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
             values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/BelgeeBY");
-            exportUri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (exportUri == null) {
-                throw new IllegalStateException("MediaStore не создал файл");
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FreeTUGA/");
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IOException("Не удалось создать файл");
+            boolean saved = false;
+            try {
+                try (OutputStream out = resolver.openOutputStream(uri, "w")) {
+                    if (out == null) throw new IOException("Файл недоступен");
+                    out.write(("FreeTUGA " + APP_VERSION + " · " +
+                            new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.US).format(new Date()) +
+                            "\n\n").getBytes(StandardCharsets.UTF_8));
+                    snapshot(out);
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                if (resolver.update(uri, values, null, null) != 1) throw new IOException("Не удалось сохранить файл");
+                saved = true;
+                return "Загрузки/FreeTUGA/" + name;
+            } finally {
+                if (!saved) {
+                    try { resolver.delete(uri, null, null); } catch (RuntimeException ignored) {}
+                }
             }
-            pruneExports(context);
         }
-        try (OutputStream out = context.getContentResolver().openOutputStream(exportUri, "wt")) {
-            out.write(data);
-        } catch (java.io.FileNotFoundException | IllegalStateException | SecurityException e) {
-            // Файл удалили из «Загрузок» — запись MediaStore пропала: создать заново.
-            if (!retried) {
-                exportUri = null;
-                return exportLocked(context, true);
-            }
-            throw e;
-        }
-        return "Download/BelgeeBY/" + exportName;
     }
 
-    /** Сколько выгрузок журнала держать в «Загрузках/OvertakeLink» (по одной на запуск): старше — удаляем. */
-    private static final int KEEP_EXPORTS = 5;
+    private static void snapshot(OutputStream out) throws IOException {
+        java.io.FileInputStream prior = null, active = null;
+        long before = 0, current = 0;
+        String memory = null;
+        try {
+            synchronized (EventLog.class) {
+                writeRepeatTotals();
+                if (writer != null) writer.flush();
+                if (file == null || unsaved > 0 || !file.isFile()) {
+                    memory = tail(MAX_LINES);
+                } else {
+                    File old = new File(file.getParentFile(), BASE + ".old.txt");
+                    if (old.isFile()) {
+                        prior = new java.io.FileInputStream(old);
+                        before = old.length();
+                    }
+                    active = new java.io.FileInputStream(file);
+                    current = file.length();
+                }
+            }
+            if (memory != null) out.write(memory.getBytes(StandardCharsets.UTF_8));
+            else {
+                byte[] buffer = new byte[32768];
+                copy(prior, before, out, buffer);
+                copy(active, current, out, buffer);
+            }
+        } finally {
+            try { if (prior != null) prior.close(); }
+            finally { if (active != null) active.close(); }
+        }
+    }
 
-    /** «Загрузки» не копят журналы бесконечно: остаются последние {@link #KEEP_EXPORTS} своих выгрузок. */
-    private static void pruneExports(Context context) {
-        String[] cols = {MediaStore.Downloads._ID};
-        // Текущую выгрузку не трогаем, даже если её дата «старше» (часы перевели назад).
-        long current = exportUri == null ? -1 : android.content.ContentUris.parseId(exportUri);
-        String where = MediaStore.Downloads.RELATIVE_PATH + "=? AND " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? AND "
-                + MediaStore.Downloads._ID + "<>?";
-        String[] args = {Environment.DIRECTORY_DOWNLOADS + "/BelgeeBY/", "belgeeby-log-%", String.valueOf(current)};
-        try (android.database.Cursor c = context.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                cols, where, args, MediaStore.Downloads.DATE_ADDED + " DESC")) {
-            if (c == null) {
-                return;
-            }
-            int n = 0;
-            while (c.moveToNext()) {
-                if (++n < KEEP_EXPORTS) {
-                    continue;
-                }
-                Uri old = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
-                try {
-                    context.getContentResolver().delete(old, null, null);
-                } catch (RuntimeException ignored) {
-                    // Не своя (после переустановки) — Android не даст удалить; не беда.
-                }
-            }
-        } catch (RuntimeException e) {
-            Log.i(TAG, "старые выгрузки журнала не убраны: " + e);
+    private static void copy(java.io.InputStream in, long size, OutputStream out, byte[] buffer) throws IOException {
+        while (size > 0) {
+            int read = in.read(buffer, 0, (int) Math.min(size, buffer.length));
+            if (read < 0) throw new IOException("Неполный журнал");
+            out.write(buffer, 0, read);
+            size -= read;
         }
     }
 
     /** Полностью очищает файл журнала (по кнопке); идущая выгрузка сначала дочитает его. */
     public static void wipeFile() {
-        synchronized (EXPORT) {
-            wipeLocked();
+        try {
+            clearForUser();
+        } catch (IOException failure) {
+            Log.w(TAG, "Failed to clear log", failure);
         }
     }
 
-    private static synchronized void wipeLocked() {
-        if (file == null) {
-            return;
-        }
-        try {
-            if (writer != null) {
-                writer.close();
+    public static void clearForUser() throws IOException {
+        synchronized (EXPORT) {
+            synchronized (EventLog.class) {
+                if (file == null) throw new IOException("Log not initialized");
+                File old = new File(file.getParentFile(), BASE + ".old.txt");
+                if (old.exists() && !old.delete()) throw new IOException("Cannot remove old log");
+                BufferedWriter previous = writer;
+                writer = null;
+                if (previous != null) previous.close();
+                writer = new BufferedWriter(new FileWriter(file, false));
+                fileSize = 0;
+                unsaved = 0;
+                recent.clear();
+                lines.clear();
+                version++;
             }
-            writer = new BufferedWriter(new FileWriter(file, false));
-            fileSize = 0;
-        } catch (IOException ignored) {
         }
-        // Прежняя часть журнала тоже уходит в выгрузку — очищенное не должно в неё вернуться.
-        new File(file.getParentFile(), "belgeeby-log.old.txt").delete();
-        recent.clear();
-        lines.clear();
-        version++;
     }
 
     public static String hex(byte[] data, int off, int len, int max) {

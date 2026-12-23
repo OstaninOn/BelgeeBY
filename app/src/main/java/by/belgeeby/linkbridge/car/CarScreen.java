@@ -129,7 +129,7 @@ public final class CarScreen {
     private void configureCodec(Packets.Video v) throws Exception {
         // Baseline, как поток родного приложения в записи сеанса. Уровень 4.0 вмещает 1920x590; без уровня и без профиля — запасные варианты.
         int[][] variants = {
-                {MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline, MediaCodecInfo.CodecProfileLevel.AVCLevel4},
+                {MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline, v.frameRate > 30 ? MediaCodecInfo.CodecProfileLevel.AVCLevel42 : MediaCodecInfo.CodecProfileLevel.AVCLevel4},
                 {MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline, 0},
                 {0, 0},
         };
@@ -139,6 +139,7 @@ public final class CarScreen {
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             format.setInteger(MediaFormat.KEY_BIT_RATE, v.bitRate);
             format.setInteger(MediaFormat.KEY_FRAME_RATE, v.frameRate);
+            if (v.frameRate != FRAME_RATE) format.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, (float) v.frameRate);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, v.frameInterval);
             format.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_FRAME_US);
             // Низкая задержка: кадр на выходе сразу, без накопления; приоритет реального времени.

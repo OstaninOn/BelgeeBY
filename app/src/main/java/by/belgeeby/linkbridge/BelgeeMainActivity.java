@@ -50,7 +50,7 @@ public final class BelgeeMainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout content;
-    private TextView[] tabs;
+    private GlassNavigation glassNavigation;
     private String screen = "status";
     /** Условия этой версии приняты: в «Условиях» — кнопка «Назад», а не «Принимаю». */
 //    private boolean termsSeen;
@@ -61,16 +61,20 @@ public final class BelgeeMainActivity extends Activity {
     private int setupStep;
     /** Слушает ли сервер головного устройства Android Auto; null — ещё не проверили (не пугаем «выключен» зря). */
     private volatile Boolean aaServerUp;
-   // private long logVersion = -1;
+    private long logVersion = -1;
     /** Состояние, с которым нарисован «Статус» или мастер: изменилось — перерисуем. */
     private String shownSignature = "";
-    //private TextView logView;
+    private TextView logView;
+    private android.widget.ScrollView logScroll;
+    private SettingsSection logSection;
+    private boolean logSaving;
     private TextView screenLine;
 
     private final Runnable refresh = new Runnable() {
         @Override
         public void run() {
             renderScreenLine();
+            refreshLog(false);
 
             if (screen.equals("status") || screen.equals("setup")) {
                 if (!screenSignature().equals(shownSignature)) {
@@ -119,10 +123,12 @@ public final class BelgeeMainActivity extends Activity {
             heart.setIncludeFontPadding(false);
             heart.setContentDescription("Поддержать");
             GradientDrawable heartBg = round(0x26FF8FB1, 15);
-            heartBg.setShape(GradientDrawable.OVAL);
             heartBg.setStroke(dp(1), 0xFFFF8FB1);
 
-            heart.setBackground(heartBg);
+            // Keep a 48 dp touch area around the visible 50 x 32 dp badge.
+            heart.setBackground(new android.graphics.drawable.InsetDrawable(
+                    heartBg, 0, dp(8), 0, dp(8)));
+            heart.setPadding(0, 0, 0, 0);
             heart.setOnClickListener(v -> {
                 if (!screen.equals("donate")) {
                     beforeDonate = screen;
@@ -130,7 +136,7 @@ public final class BelgeeMainActivity extends Activity {
                 show("donate");
             });
             LinearLayout.LayoutParams hlp =
-                    new LinearLayout.LayoutParams(dp(30), dp(30));
+                    new LinearLayout.LayoutParams(dp(50), dp(48));
 
             hlp.gravity = Gravity.CENTER_VERTICAL;
             hlp.rightMargin = dp(12);
@@ -157,16 +163,24 @@ public final class BelgeeMainActivity extends Activity {
                 paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
                 paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
 
-                canvas.drawLine(8, 3, 8, 8, paint);
-                canvas.drawLine(16, 3, 16, 8, paint);
-                canvas.drawLine(5, 8, 19, 8, paint);
-                canvas.drawLine(7, 8, 7, 12, paint);
-                canvas.drawLine(17, 8, 17, 12, paint);
+                // USB
+                canvas.drawLine(12, 21, 12, 3, paint);
 
-                canvas.drawArc(7, 7, 17, 17,
-                        0, 180, false, paint);
+                canvas.drawLine(12, 3, 9, 6, paint);
+                canvas.drawLine(12, 3, 15, 6, paint);
 
-                canvas.drawLine(12, 17, 12, 22, paint);
+// Левая ветка
+                canvas.drawLine(12, 16, 5, 10, paint);
+                canvas.drawLine(5, 10, 5, 7, paint);
+                canvas.drawCircle(5, 5, 1.5f, paint);
+
+// Правая ветка
+                canvas.drawLine(12, 12, 19, 7, paint);
+                canvas.drawLine(19, 7, 19, 5, paint);
+                canvas.drawRect(17.5f, 2, 20.5f, 5, paint);
+
+// Нижний круг
+                canvas.drawCircle(12, 21, 1.5f, paint);
 
                 canvas.restore();
             }
@@ -201,7 +215,8 @@ public final class BelgeeMainActivity extends Activity {
             for (int i = 0; i < buttons.getChildCount(); i++) {
                 TextView bt = (TextView) buttons.getChildAt(i);
                 ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) bt.getLayoutParams();
-                need += textWidth(bt) + bt.getPaddingLeft() + bt.getPaddingRight() + m.leftMargin + m.rightMargin;
+                need += (m.width > 0 ? m.width : textWidth(bt) + bt.getPaddingLeft() + bt.getPaddingRight())
+                        + m.leftMargin + m.rightMargin;
             }
             boolean stack = need > r - l - head.getPaddingLeft() - head.getPaddingRight();
             if (Boolean.valueOf(stack).equals(head.getTag())) {
@@ -225,26 +240,23 @@ public final class BelgeeMainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(16));
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        LinearLayout nav = row();
-        nav.setBackgroundColor(0xFF12161B);
-        nav.setPadding(dp(8), dp(8), dp(8), dp(12));
-        String[][] items = {
-                {"status", getString(R.string.ol_tab_status)},
-                {"settings", getString(R.string.ol_tab_settings)}
-        };
-        tabs = new TextView[items.length];
-        for (int i = 0; i < items.length; i++) {
-            String id = items[i][0];
-            TextView t = text(items[i][1], 13, MUTED, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(12), 0, dp(12));
-            t.setOnClickListener(v -> show(id));
-            tabs[i] = t;
-            nav.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        }
-        root.addView(nav);
+        scroll.setClipToPadding(false);
+        FrameLayout page = new FrameLayout(this);
+        page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1f));
+        glassNavigation = new GlassNavigation(this, scroll, content,
+                getString(R.string.ol_tab_status), getString(R.string.ol_tab_settings), this::show);
+        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(
+                -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        navParams.setMargins(dp(20), 0, dp(20), dp(10));
+        page.addView(glassNavigation, navParams);
+        page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int navWidth = Math.min(dp(420), Math.max(1, r - l - dp(40)));
+            if (navParams.width != navWidth) {
+                navParams.width = navWidth;
+                glassNavigation.setLayoutParams(navParams);
+            }
+        });
         FrameLayout frame = new FrameLayout(this);
         frame.addView(root);
         setContentView(frame);
@@ -284,12 +296,7 @@ public final class BelgeeMainActivity extends Activity {
 
     private void show(String id) {
         screen = id;
-        String[] ids = {"status", "settings"};
-
-        for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setTextColor(ids[i].equals(id) ? ACCENT : MUTED);
-        }
-
+        glassNavigation.select(id);
         render();
     }
 
@@ -315,6 +322,13 @@ public final class BelgeeMainActivity extends Activity {
     private void render() {
         renderScreenLine();
         shownSignature = screenSignature();
+        expandedSettings = null;
+        logButton = null;
+        logClearButton = null;
+        logView = null;
+        logScroll = null;
+        logSection = null;
+        glassNavigation.refreshGlass();
         content.removeAllViews();
 
         switch (screen) {
@@ -367,103 +381,172 @@ public final class BelgeeMainActivity extends Activity {
         boolean gap = GapService.selected(this);
         BelgeeLinkService.State st = gap ? GapService.state() : BelgeeLinkService.state();
         LinearLayout card = card();
-        // Сервер AA выключен — без него машина телефон не увидит: заголовок говорит об этом и даёт кнопку в Android Auto
-        // (сам сервер включается только там). Текст службы под заголовком — как есть: в нём и её ошибки.
-        boolean aaOff = st != BelgeeLinkService.State.RUNNING && Boolean.FALSE.equals(aaServerUp);
-        card.addView(aaOff ? text(getString(R.string.ol_aa_server_off), 19, WARN, true)
-                : text(gap ? GapService.title(this) : BelgeeLinkService.title(this), 19, TEXT, true));
-        card.addView(text(gap ? GapService.detail(this) : BelgeeLinkService.detail(this), 13, MUTED, false));
-        int done = st == BelgeeLinkService.State.RUNNING ? 4 : st == BelgeeLinkService.State.HANDSHAKE
-                ? (gap && !GapService.clientConnected() ? 0 : 2) : 0;
-        LinearLayout steps = new LinearLayout(this);
-        steps.setOrientation(LinearLayout.VERTICAL);
-        steps.setPadding(0, dp(12), 0, dp(8));
+        int done = connectionSteps(gap, st);
+        boolean ready = done == 4;
+        boolean aaOff = done < 3 && st != BelgeeLinkService.State.RUNNING && Boolean.FALSE.equals(aaServerUp);
+        String title = ready ? "Подключено" : gap ? GapService.title(this) : "Подключите USB";
+        TextView heading = text(title, 19, ready ? OK : gap ? TEXT : 0xFFFF5B61, true);
+        heading.setGravity(Gravity.CENTER);
+        card.addView(heading, -1, -2);
+
+        String detail = gap ? GapService.detail(this) : BelgeeLinkService.detail(this);
+        if (!gap && getString(R.string.ol_plug_cable).equals(detail)) detail = "";
+        if (!gap && getString(R.string.ol_car_not_found).equals(detail)) detail = "Машина не найдена";
+        if (aaOff) statusMessage(card, getString(R.string.ol_aa_server_off), WARN);
+        if (detail != null && !detail.trim().isEmpty()) statusMessage(card, detail, MUTED);
 
         String[] labels = gap
                 ? new String[]{"Wi-Fi", "GAP Smart Tool", "Android Auto", getString(R.string.ol_step_video)}
-                : new String[]{"USB", getString(R.string.ol_step_hu), "Android Auto", getString(R.string.ol_step_video)};
-
+                : new String[]{"USB", "Головное устройство", "Android Auto", getString(R.string.ol_step_video)};
         for (int i = 0; i < labels.length; i++) {
-
-            LinearLayout s = new LinearLayout(this);
-            s.setOrientation(LinearLayout.HORIZONTAL);
-            s.setGravity(Gravity.CENTER_VERTICAL);
-
-            View circle = new View(this);
-
-            circle.setBackground(round(
-                    i < done ? OK :
-                            (i == done && st == BelgeeLinkService.State.HANDSHAKE
-                                    ? WARN : IDLE), 14));
-
-            s.addView(circle, new LinearLayout.LayoutParams(
-                    dp(28), dp(28)));
-
-            TextView l = text(labels[i], 14,
-                    i < done ? TEXT : MUTED, false);
-
-            l.setGravity(Gravity.CENTER_VERTICAL);
-            l.setPadding(dp(12), 0, 0, 0);
-
-            s.addView(l);
-
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-
-            lp.bottomMargin = dp(12);
-
-            steps.addView(s, lp);
+            addStatusBlock(card, labels[i], i < done, i == 0, i == labels.length - 1);
         }
-
-        card.addView(steps);
         if (aaOff) {
             card.addView(button(getString(R.string.ol_open_aa), true, v -> openAndroidAuto()));
         }
-        card.addView(serviceButton(gap, st, !aaOff));
+        if (gap) card.addView(gapServiceButton(st, !aaOff));
         content.addView(card, cardLp());
         renderReady();
     }
 
-    /** Кнопка службы в карточке состояния: «Остановить», пока идёт работа, иначе — включить вывод / подключить вручную. */
-    private Button serviceButton(boolean gap, BelgeeLinkService.State st, boolean primary) {
-        if (gap) {
-            return st != BelgeeLinkService.State.WAITING
-                    ? button(getString(R.string.ol_stop), false, v -> startService(new Intent(this, GapService.class).setAction(GapService.ACTION_STOP)))
-                    : button(getString(R.string.ol_gap_start), primary, v -> startForegroundService(new Intent(this, GapService.class)
-                            .setAction(GapService.ACTION_START)));
+    private void addStatusBlock(LinearLayout card, String title, boolean complete,
+                                boolean first, boolean last) {
+        int tint = complete ? OK : 0xFFFFD45B;
+        LinearLayout step = row();
+        step.setMinimumHeight(dp(36));
+        step.setPadding(dp(12), dp(5), dp(12), dp(5));
+        GradientDrawable fill = round(complete ? 0xFF16382F : 0xFF393323, 12);
+        fill.setStroke(dp(1), complete ? 0x803DDC97 : 0x80FFD45B);
+        step.setBackground(fill);
+        step.setClickable(false);
+        step.setFocusable(false);
+        step.setContentDescription(title + (complete ? ", готово" : ", ожидание"));
+        TextView label = text(title, 15, tint, true);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        step.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (complete) {
+            step.addView(settingsIcon("M4 12L9 17L20 6", tint), dp(18), dp(18));
         }
-        if (st != BelgeeLinkService.State.WAITING) {
-            return button(getString(R.string.ol_stop), false, v -> startService(new Intent(this, BelgeeLinkService.class)
-                    .setAction(BelgeeLinkService.ACTION_STOP)));
-        }
-        return button(getString(R.string.ol_connect_manually), primary, v -> startForegroundService(new Intent(this, BelgeeLinkService.class)
-                .setAction(BelgeeLinkService.ACTION_CONNECT_USB)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(first ? 10 : 5);
+        if (last) lp.bottomMargin = dp(3);
+        card.addView(step, lp);
     }
 
-    /** «Готовность»: что из настройки сделано; строка сервера AA — сразу в Android Auto, остальное — в мастер. */
+    private void statusMessage(LinearLayout card, String message, int color) {
+        TextView line = text(message, 13, color, false);
+        line.setGravity(Gravity.CENTER);
+        line.setPadding(0, dp(5), 0, 0);
+        card.addView(line, -1, -2);
+    }
+
+    // Only read existing connection signals. No service starts or setting changes.
+    private int connectionSteps(boolean gap, BelgeeLinkService.State state) {
+        if (state == BelgeeLinkService.State.WAITING) return 0;
+        if (gap && !GapService.clientConnected()) return 0;
+        if (!gap && by.belgeeby.linkbridge.car.CarScreen.current() == null) return 1;
+        boolean aa = com.andrerinas.openheadunit.App.Companion.provide(this)
+                .getCommManager().getConnectionState().getValue()
+                instanceof com.andrerinas.openheadunit.connection.CommManager.ConnectionState.TransportStarted;
+        if (!aa) return 2;
+        return state == BelgeeLinkService.State.RUNNING ? 4 : 3;
+    }
+
+    // USB follows accessory attach/detach. GAP still needs its own start/stop control.
+    private Button gapServiceButton(BelgeeLinkService.State st, boolean primary) {
+        return st != BelgeeLinkService.State.WAITING
+                ? button(getString(R.string.ol_stop), false, v -> startService(new Intent(this, GapService.class).setAction(GapService.ACTION_STOP)))
+                : button(getString(R.string.ol_gap_start), primary, v -> startForegroundService(new Intent(this, GapService.class)
+                        .setAction(GapService.ACTION_START)));
+    }
+
+    private void styleManualConnect(Button manual, boolean primary) {
+        styleGlassAction(manual, primary ? 0xFFFFCFAD : TEXT,
+                primary ? new int[]{0xFFFFECD7, 0x99FFA36A, 0x42FF9661, 0xD6FFD5AC}
+                        : new int[]{0xD9EFF6FF, 0x667B8697, 0x337F8EA5, 0xAAE2E9F7},
+                primary ? new int[]{0xFA935D42, 0xFA583725, 0xFB412D25, 0xFB664332}
+                        : new int[]{0xFA465060, 0xFB2A313D, 0xFB222831, 0xFB374150});
+    }
+
+    private void styleGlassAction(Button manual, int labelColor, int[] rim, int[] fill) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(10);
+        manual.setLayoutParams(lp);
+        manual.setGravity(Gravity.CENTER);
+        manual.setMinWidth(0);
+        manual.setMinimumWidth(0);
+        manual.setTypeface(Typeface.DEFAULT_BOLD);
+        manual.setTextColor(labelColor);
+        GradientDrawable edge = new GradientDrawable(GradientDrawable.Orientation.TL_BR, rim);
+        edge.setCornerRadius(dp(40));
+        GradientDrawable lens = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, fill);
+        lens.setCornerRadius(dp(39));
+        android.graphics.drawable.LayerDrawable shell = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{edge, lens});
+        int border = Math.max(1, dp(1));
+        shell.setLayerInset(1, border, border, border, border);
+        android.graphics.drawable.RippleDrawable ripple = new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x68FFF1E4), shell, round(Color.WHITE, 40));
+        manual.setBackground(ripple);
+        manual.setPadding(dp(24), dp(12), dp(24), dp(12));
+        manual.setStateListAnimator(null);
+        manual.setElevation(dp(3));
+        android.animation.StateListAnimator states = new android.animation.StateListAnimator();
+        android.animation.ObjectAnimator down = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                manual, android.animation.PropertyValuesHolder.ofFloat("scaleX", .962f),
+                android.animation.PropertyValuesHolder.ofFloat("scaleY", .90f));
+        down.setDuration(95);
+        android.animation.ObjectAnimator up = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                manual, android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f),
+                android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f));
+        up.setDuration(320);
+        up.setInterpolator(new android.view.animation.OvershootInterpolator(1.7f));
+        states.addState(new int[]{android.R.attr.state_pressed, android.R.attr.state_enabled}, down);
+        states.addState(new int[0], up);
+        manual.setStateListAnimator(states);
+    }
+
+    /** The checklist is informational. Only the button opens the setup wizard. */
     private void renderReady() {
         LinearLayout ready = card();
         Check[] checks = checks();
-        int okCount = 0;
-        for (Check c : checks) {
-            if (c.ok) okCount++;
-        }
-        LinearLayout h = row();
-        h.addView(text(getString(R.string.ol_ready), 16, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        h.addView(text(getString(R.string.ol_ready_count, okCount, checks.length) + (okCount < checks.length ? getString(R.string.ol_ready_fix) : ""), 13,
-                okCount < checks.length ? WARN : OK, false));
-        ready.addView(h);
+        boolean complete = checks.length > 0;
+        for (Check check : checks) complete &= check.ok;
+        TextView heading = text(getString(R.string.ol_ready), 19,
+                complete ? OK : 0xFFFF5B61, true);
+        heading.setGravity(Gravity.CENTER);
+        ready.addView(heading, -1, -2);
         for (int i = 0; i < checks.length; i++) {
-            View r = checkRow(checks[i]);
-            if (i == AA_CHECK && Boolean.FALSE.equals(aaServerUp)) {
-                r.setOnClickListener(v -> openAndroidAuto());
-            }
-            ready.addView(r);
+            Check check = checks[i];
+            addStatusBlock(ready, check.label, check.ok, i == 0, i == checks.length - 1);
         }
-        ready.setOnClickListener(v -> { setupStep = 0; show("setup"); });
+
+        Button grant = button(complete ? "Разрешения получены" : "Выдать разрешения", false, v -> {
+            setupStep = 0;
+            show("setup");
+        });
+        styleReadinessButton(grant, complete);
+        grant.setTextSize(14);
+        grant.setPadding(dp(9), dp(6), dp(9), dp(6));
+        grant.setMinHeight(dp(48));
+        grant.setMinimumHeight(dp(48));
+        grant.setMaxWidth(Math.max(dp(132), (int) Math.ceil(grant.getPaint().measureText("Разрешения")) + dp(22)));
+        ready.addView(grant);
         content.addView(ready, cardLp());
+    }
+
+    private void styleReadinessButton(Button grant, boolean complete) {
+        if (complete) {
+            styleGlassAction(grant, 0xFFE0FFED,
+                    new int[]{0xFFDDFFED, 0xBE56F99F, 0x666BFFA6, 0xE2B1FFD8},
+                    new int[]{0xFB258B5A, 0xFB14613C, 0xFC0F4931, 0xFB1B764A});
+        } else {
+            styleGlassAction(grant, 0xFFFFF1F1,
+                    new int[]{0xFFFFE6E6, 0xD6FF6666, 0x66FF5757, 0xE2FFB2B2},
+                    new int[]{0xFBD34B4B, 0xFB9E2C31, 0xFC771E29, 0xFBB6323D});
+        }
     }
 
     static final class Check {
@@ -477,9 +560,6 @@ public final class BelgeeMainActivity extends Activity {
             this.note = ok ? okNote : badNote;
         }
     }
-
-    /** Место проверки сервера AA в {@link #checks()}. */
-    private static final int AA_CHECK = 2;
 
     private Check[] checks() {
         // Разрешение на уведомления появилось в Android 13; до него уведомления разрешены всегда.
@@ -512,6 +592,9 @@ public final class BelgeeMainActivity extends Activity {
         StringBuilder sb = new StringBuilder(BelgeeLinkService.state().name()).append('|').append(BelgeeLinkService.detail(this))
                 .append('|').append(GapService.state().name()).append('|').append(GapService.detail(this))
                 .append('|').append(UpdateCheck.availableVersion(this)).append('|').append(aaServerUp).append('|');
+        boolean gap = GapService.selected(this);
+        sb.append(gap).append('|').append(connectionSteps(gap,
+                gap ? GapService.state() : BelgeeLinkService.state())).append('|');
         for (Check c : checks()) {
             sb.append(c.ok ? '1' : '0');
         }
@@ -558,11 +641,11 @@ public final class BelgeeMainActivity extends Activity {
 
         String instruction =
 
-                "<font color='#E13935'><b>ANDROID AUTO НА ШТАТНЫХ ГОЛОВНЫХ УСТРОЙСТВАХ С QDLINK</b></font><br><br>" +
+                "<font color='#E13935'><b>ANDROID AUTO НА ШТАТНЫХ ГОЛОВНЫХ УСТРОЙСТВАХ С QDLINK или CarbitLink</b></font><br><br>" +
 
                         "<b>Без установки чего-либо на ГУ.</b><br><br>" +
 
-                        "Многие автомобили Geely и Belgee из коробки умеют только зеркалить экран телефона через фирменное приложение QDLink. " +
+                        "Многие автомобили Geely и Belgee из коробки умеют только зеркалить экран телефона через фирменное приложение QDLink или CarbitLink. " +
                         "AA-FreeTUGA заменяет это приложение на телефоне и вместо зеркала показывает на экране машины полноценный Android Auto: " +
                         "карты, музыку, звонки, Ассистента — с управлением касаниями.<br><br>" +
 
@@ -594,12 +677,12 @@ public final class BelgeeMainActivity extends Activity {
                         "• <b>Bluetooth</b> — телефон должен быть подключён к машине для передачи звука.<br><br>" +
 
                         "<font color='#E53935'><b>4.</b></font> Подключите телефон кабелем к USB-разъёму автомобиля. " +
-                        "Android спросит, чем открыть QDriveLink или AndroidLink. " +
+                        "Android спросит, чем открыть. " +
                         "Выберите AA-FreeTUGA и нажмите «Всегда».<br><br>" +
 
-                        "Родное приложение QDLink на телефоне рекомендуется удалить.<br><br>" +
+                        "Родное приложение QDLink или CarbitLink на телефоне рекомендуется удалить.<br><br>" +
 
-                        "<font color='#E53935'><b>5.</b></font> На головном устройстве автомобиля откройте приложение QDLink. " +
+                        "<font color='#E53935'><b>5.</b></font> На головном устройстве откройте QDLink или CarbitLink. " +
                         "Изображение Android Auto будет отображаться в нём.<br><br>" +
 
                         "AA-FreeTUGA не дублирует экран телефона: на ГУ выводится Android Auto, работающий на телефоне.<br><br>" +
@@ -609,7 +692,7 @@ public final class BelgeeMainActivity extends Activity {
 
                         "<font color='#E53935'><b>ЕЖЕДНЕВНОЕ ИСПОЛЬЗОВАНИЕ</b></font><br><br>" +
 
-                        "Подключите телефон кабелем, откройте QDLink на головном устройстве и дождитесь запуска Android Auto.<br><br>" +
+                        "Подключите телефон кабелем, откройте QDLink или CarbitLink на головном устройстве и дождитесь запуска Android Auto.<br><br>" +
 
                         "<font color='#E53935'><b>КНОПКИ НА РУЛЕ</b></font><br><br>" +
 
@@ -674,7 +757,7 @@ public final class BelgeeMainActivity extends Activity {
 // Заголовок
         TextView title = text(
                 "‹  Инструкция AA-FreeTUGA",
-                30, 0xFF42A5F5, true);
+                25, 0xFF42A5F5, true);
 
         title.setPadding(0, dp(10), 0, dp(16));
         title.setOnClickListener(v -> dialog.dismiss());
@@ -688,7 +771,7 @@ public final class BelgeeMainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(true);
 
-        TextView description = text("", 16, TEXT, false);
+        TextView description = text("", 14, TEXT, false);
 
         description.setText(
                 android.text.Html.fromHtml(instruction, 0));
@@ -736,113 +819,119 @@ public final class BelgeeMainActivity extends Activity {
     }
 
     private void renderDonate() {
-
-
         LinearLayout card = card();
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
 
-        TextView heart = text("\u2665\uFE0E", 22, 0xFFFF8FB1, true);
-        heart.setGravity(Gravity.CENTER);
-        card.addView(heart);
-
-        TextView title = text(
-                "Поддержать AA-FreeTUGA", 18, TEXT, true);
+        TextView title = text("Поддержать AA-FreeTUGA", 18, TEXT, true);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
-
-        TextView body = text(
-                "Приложение бесплатное и останется бесплатным. Если оно вам помогает — можно поддержать автора любой суммой. Это добровольно и ни на что в приложении не влияет.",
-                15, 0xFFC3C9D1, false);
+        TextView body = text("Приложение бесплатное и останется бесплатным. Если оно вам помогает — можно поддержать автора любой суммой. Это добровольно и ни на что в приложении не влияет.",
+                14, MUTED, false);
         body.setGravity(Gravity.CENTER);
-        body.setPadding(0, dp(12), 0, dp(16));
+        body.setPadding(dp(2), dp(4), dp(2), dp(6));
         card.addView(body);
 
-        addDonateMethod(card, "БЕЛКАРТ",
-                "9112 3820 5020 2140",
-                "9112382050202140");
+        addDonateMethod(card, "Получатель", "ALIAKSANDR ASTANIN", true);
 
-        addDonateMethod(card, "СМП",
-                "375255233200",
-                "375255233200");
+        addDonateCountry(card, "Переводы из России и Беларуси");
+        addDonateMethod(card, "Сбер", "9112 3880 1824 0353", false);
+        addDonateMethod(card, "СМП", "375255233200", false);
+        addDonateMethod(card, "БЕЛКАРТ", "9112 3820 5020 2140", false);
 
-        addDonateMethod(card, "Сбер",
-                "9112 3880 1824 0353",
-                "9112388018240353");
+        addDonateCountry(card, "Переводы из Казахстана");
+        addDonateMethod(card, "Номер карты", "4916 9896 9484 5073", false);
 
-        TextView note = text(
-                "Перевод можно выполнить в приложении вашего банка.",
-                12, MUTED, false);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(0, dp(8), 0, dp(12));
-        card.addView(note);
-
-        TextView thanks = text(
-                "Спасибо за поддержку!", 14, DONATE, true);
+        TextView thanks = text("Спасибо за поддержку!", 14, DONATE, true);
         thanks.setGravity(Gravity.CENTER);
-        thanks.setPadding(0, dp(12), 0, dp(12));
+        thanks.setPadding(0, dp(10), 0, dp(8));
         card.addView(thanks);
 
-        card.addView(button(
-                getString(R.string.ol_back),
-                false, v -> show(beforeDonate)));
-
-        Button telegram = button("Telegram-канал", true, v -> {
-            startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://t.me/FreeTUGA001")));
-        });
-
-        telegram.setBackground(round(0xFF229ED9, 14));
+        LinearLayout actions = row();
+        Button back = button(getString(R.string.ol_back), false, v -> show(beforeDonate));
+        Button telegram = button("Telegram-канал", true, v ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/FreeTUGA001"))));
+        telegram.setBackground(round(0xFF197BAB, 14));
         telegram.setTextColor(Color.WHITE);
-        card.addView(telegram);
-
+        for (Button item : new Button[]{back, telegram}) {
+            item.setTextSize(14);
+            item.setPadding(dp(6), dp(8), dp(6), dp(8));
+            item.setMinHeight(dp(48));
+            item.setMinimumHeight(dp(48));
+        }
+        actions.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
+        actions.addView(new View(this), dp(10), 1);
+        actions.addView(telegram, new LinearLayout.LayoutParams(0, -2, 1.65f));
+        card.addView(actions, -1, -2);
         content.addView(card, cardLp());
     }
-    private void addDonateMethod(LinearLayout card, String label,
-                                 String displayValue, String copyValue) {
 
-        TextView heading = text(label, 14, TEXT, true);
-        heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, dp(6), 0, dp(4));
-        card.addView(heading);
+    private void addDonateCountry(LinearLayout card, String title) {
+        TextView heading = text(title, 15, 0xFFFF5252, true);
+        heading.setPadding(dp(3), dp(10), 0, dp(2));
+        heading.setAccessibilityHeading(true);
+        card.addView(heading, -1, -2);
+    }
 
-        TextView number = text(displayValue, 18, TEXT, true);
-        number.setGravity(Gravity.CENTER);
-        number.setBackground(round(0xFF262B33, 12));
-        number.setPadding(dp(6), dp(6), dp(6), dp(6));
-        card.addView(number);
+    private void addDonateMethod(LinearLayout card, String label, String value, boolean recipient) {
+        String copyValue = recipient ? value : value.replace(" ", "");
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(10), dp(6), dp(4), dp(6));
+        details.addView(text(label, 12, recipient ? DONATE : MUTED, false));
+        TextView number = text(value, 15, TEXT, true);
+        number.setTextDirection(View.TEXT_DIRECTION_LTR);
+        number.setFontFeatureSettings("tnum");
+        details.addView(number);
 
-        View.OnClickListener copy = v -> {
-            ClipboardManager clipboard = (ClipboardManager)
-                    getSystemService(Context.CLIPBOARD_SERVICE);
-
+        FrameLayout copy = new FrameLayout(this);
+        copy.setMinimumWidth(dp(48));
+        copy.setMinimumHeight(dp(48));
+        copy.setFocusable(true);
+        String description = "Скопировать · " + label;
+        copy.setContentDescription(description);
+        copy.setTooltipText(description);
+        copy.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x45FFFFFF), null, round(Color.WHITE, 11)));
+        TextView caption = text("Скопировать", 12, 0xFFFFB384, true);
+        caption.setGravity(Gravity.CENTER);
+        caption.setIncludeFontPadding(false);
+        caption.setPadding(dp(8), dp(7), dp(8), dp(7));
+        caption.setBackground(round(0x1FFF8743, 10));
+        caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        copy.addView(caption, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        View glyph = settingsIcon("M9 8H19Q21 8 21 10V20Q21 22 19 22H9Q7 22 7 20V10Q7 8 9 8Z M4 16H3Q2 16 2 15V4Q2 2 4 2H14Q16 2 16 4V5", 0xFFFFB384);
+        copy.addView(glyph, new FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER));
+        copy.setOnClickListener(v -> {
+            ClipboardManager clipboard = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
-                clipboard.setPrimaryClip(
-                        ClipData.newPlainText(label, copyValue)
-                );
+                clipboard.setPrimaryClip(ClipData.newPlainText(label, copyValue));
+                ToastUtils.showToast(this, "Скопировано", Toast.LENGTH_SHORT, true);
+            }
+        });
 
-                ToastUtils.showToast(
-                        this,
-                        "Скопировано",
-                        Toast.LENGTH_SHORT,
-                        true
-                );
+        // Keep the entire value visible. On small screens only the copy label changes.
+        LinearLayout line = new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = View.MeasureSpec.getSize(widthSpec);
+                int needed = textWidth(number) + textWidth(caption) + dp(48);
+                boolean compact = View.MeasureSpec.getMode(widthSpec) != View.MeasureSpec.UNSPECIFIED
+                        && available < needed;
+                caption.setVisibility(compact ? View.GONE : View.VISIBLE);
+                glyph.setVisibility(compact ? View.VISIBLE : View.GONE);
+                super.onMeasure(widthSpec, heightSpec);
             }
         };
-
-        Button copyButton = button("Скопировать", true, copy);
-        copyButton.setTextSize(13);
-        copyButton.setMinHeight(dp(48));
-        copyButton.setMinimumHeight(dp(48));
-        copyButton.setPadding(dp(8), dp(4), dp(8), dp(4));
-
-        LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-
-        lp.setMargins(0, dp(4), 0, 0);
-        card.addView(copyButton, lp);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setBackground(round(0xFF232932, 12));
+        line.setPadding(0, 0, dp(5), 0);
+        line.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+        line.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(4);
+        card.addView(line, lp);
     }
+
     // ---------- Первая настройка ----------
 
     private void renderSetup() {
@@ -872,26 +961,58 @@ public final class BelgeeMainActivity extends Activity {
         TextView body = text(getString(s[1]), 15, 0xFFC3C9D1, false);
         body.setPadding(0, dp(12), 0, dp(16));
         content.addView(body);
-        // Шаг → проверка готовности: разрешения, батарея, сервер AA, (кабель — без проверки; точка доступа в GAP — с ней), Bluetooth.
-        int[] checkOf = {0, 1, 2, GapService.selected(this) ? 3 : -1, 4};
-        if (checkOf[setupStep] >= 0) {
-            content.addView(checkRow(checks()[checkOf[setupStep]]));
-        }
-        content.addView(button(getString(s[2]), true, v -> setupAction()));
+        Check current = checks()[setupStep];
+        content.addView(checkRow(current));
+        String label = setupButtonLabel(setupStep, current.ok, GapService.selected(this), getString(s[2]));
+        Button action = button(label, false, v -> setupAction());
+        styleReadinessButton(action, current.ok);
+        content.addView(action);
+
         LinearLayout nav = row();
-        nav.addView(button(getString(R.string.ol_back), false, v -> {
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(12), 0, dp(12), 0);
+        Button back = setupNavButton(getString(R.string.ol_back), v -> {
             if (setupStep > 0) { setupStep--; render(); } else show("status");
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        nav.addView(button(getString(setupStep == steps.length - 1 ? R.string.ol_done : R.string.ol_next), false, v -> {
+        });
+        Button next = setupNavButton(getString(setupStep == steps.length - 1
+                ? R.string.ol_done : R.string.ol_next), v -> {
             if (setupStep < steps.length - 1) {
-                setupStep++;
-                render();
+                nextSetupStep();
             } else {
                 LinkPreferences.get(BelgeeMainActivity.this).edit().putBoolean("setupDone", true).apply();
                 show("status");
             }
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        content.addView(nav);
+        });
+        nav.addView(back, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        nav.addView(new View(this), new LinearLayout.LayoutParams(dp(16), 1));
+        nav.addView(next, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        navLp.topMargin = dp(24);
+        content.addView(nav, navLp);
+    }
+
+    private Button setupNavButton(String title, View.OnClickListener tap) {
+        Button item = button(title, false, tap);
+        styleManualConnect(item, false);
+        item.setTextSize(14);
+        item.setMinHeight(dp(48));
+        item.setMinimumHeight(dp(48));
+        item.setPadding(dp(8), dp(8), dp(8), dp(8));
+        return item;
+    }
+
+    private static String setupButtonLabel(int step, boolean ok, boolean gap, String action) {
+        if (!ok) return action;
+        switch (step) {
+            case 0: return "Разрешено";
+            case 1: return "Без ограничений";
+            case 2: return "Сервер запущен";
+            // usbSeen records a past attachment, not a live USB session.
+            case 3: return gap ? "Подключено" : "USB уже подключали";
+            case 4: return "Подключено";
+            default: return action;
+        }
     }
 
     private void setupAction() {
@@ -967,7 +1088,8 @@ public final class BelgeeMainActivity extends Activity {
             }
         }
         if (checks()[0].ok) {
-            nextSetupStep();
+            // Keep the successful state visible until the user chooses to continue.
+            render();
         } else if (blocked) {
             ToastUtils.showToast(this, getString(R.string.ol_permissions_in_settings), Toast.LENGTH_LONG, true);
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
@@ -987,15 +1109,215 @@ public final class BelgeeMainActivity extends Activity {
 
     // ---------- Настройки ----------
 
+    // Compact phone settings. The currently expanded section belongs to this tab visit.
+    private SettingsSection expandedSettings;
+
+    private static final String ICON_UPDATE = "M20 5V11H14 M20 11A8 8 0 1 0 19 16";
+    private static final String ICON_AUTO = "M3 16L4 10L7 5H17L20 10L21 16V19H18V17H6V19H3Z M4 10H20 M7 13H8 M16 13H17";
+    private static final String ICON_PREVIEW = "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14";
+    private static final String ICON_USB = "M8 3V8 M16 3V8 M5 8H19V11Q19 17 12 17Q5 17 5 11Z M12 17V21";
+    private static final String ICON_SCREEN = "M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4Z M12 17V21 M8 21H16";
+    private static final String ICON_BOLT = "M14 2L4 14H11L10 22L20 10H13Z";
+    private static final String ICON_ARROW = "M6 9L12 15L18 9";
+
+    private View settingsIcon(String data, int color) {
+        android.graphics.Path path = androidx.core.graphics.PathParser.createPathFromPathData(data);
+        android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        pen.setStyle(android.graphics.Paint.Style.STROKE);
+        pen.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        pen.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        pen.setStrokeWidth(1.9f);
+        pen.setColor(color);
+        return new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                c.save();
+                c.scale(getWidth()/24f, getHeight()/24f);
+                c.drawPath(path, pen);
+                c.restore();
+            }
+        };
+    }
+
+    private final class SettingsSection {
+        final LinearLayout box = card(), header = row();
+        final LinearLayout body = new LinearLayout(BelgeeMainActivity.this);
+        final TextView summary = text("", 13, OK, false);
+        final View arrow = settingsIcon(ICON_ARROW, MUTED);
+        android.animation.ValueAnimator animation;
+
+        SettingsSection(LinearLayout parent, String icon, String title, String value) {
+            box.setPadding(dp(13), 0, dp(13), 0);
+            header.setMinimumHeight(dp(60));
+            header.setPadding(0, dp(9), 0, dp(9));
+            header.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x24FFFFFF), null, round(Color.WHITE, 12)));
+            android.widget.FrameLayout badge = new android.widget.FrameLayout(BelgeeMainActivity.this);
+            int tint = ICON_LOG.equals(icon) ? 0xFFFF6469 : ICON_UPDATE.equals(icon) ? 0xFF61A9FF : ICON_AUTO.equals(icon) ? 0xFF63DFAC
+                    : ICON_PREVIEW.equals(icon) ? 0xFFC19BFF : ICON_USB.equals(icon) ? 0xFF59D5E7
+                    : ICON_BOLT.equals(icon) ? 0xFFFFCC54 : ACCENT;
+            badge.setBackground(round((tint & 0x00FFFFFF) | 0x22000000, 10));
+            badge.addView(settingsIcon(icon, tint), new android.widget.FrameLayout.LayoutParams(
+                    dp(21), dp(21), Gravity.CENTER));
+            header.addView(badge, dp(34), dp(34));
+            TextView label = text(title, 15, TEXT, true);
+            label.setPadding(dp(10), 0, dp(5), 0);
+            header.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            summary.setText(value);
+            summary.setMaxWidth((int)(getResources().getDisplayMetrics().widthPixels * .35f));
+            summary.setGravity(Gravity.END);
+            header.addView(summary, -2, -2);
+            LinearLayout.LayoutParams arrowLp = new LinearLayout.LayoutParams(dp(19), dp(19));
+            arrowLp.leftMargin = dp(5);
+            header.addView(arrow, arrowLp);
+            box.addView(header, -1, -2);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setVisibility(View.GONE);
+            body.setPadding(0, 0, 0, dp(12));
+            View divider = new View(BelgeeMainActivity.this);
+            divider.setBackgroundColor(LINE);
+            body.addView(divider, -1, dp(1));
+            box.addView(body, -1, -2);
+            LinearLayout.LayoutParams lp = cardLp();
+            lp.setMargins(0, dp(4), 0, dp(4));
+            parent.addView(box, lp);
+            header.setOnClickListener(v -> {
+                SettingsSection old = expandedSettings;
+                if (old != null) old.expand(false);
+                expandedSettings = old == this ? null : this;
+                if (expandedSettings == this) expand(true);
+            });
+        }
+
+        TextView note(String message) {
+            TextView t = text(message, 13, MUTED, false);
+            t.setPadding(dp(2), dp(9), dp(2), dp(4));
+            body.addView(t, -1, -2);
+            return t;
+        }
+
+        void expand(boolean open) {
+            if (open && this == logSection) refreshLog(true);
+            if (animation != null) {
+                animation.removeAllListeners();
+                animation.cancel();
+            }
+            int from = body.getVisibility() == View.VISIBLE ? body.getHeight() : 0;
+            body.setVisibility(View.VISIBLE);
+            body.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, header.getWidth()), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int target = open ? body.getMeasuredHeight() : 0;
+            arrow.animate().rotation(open ? 180f : 0f).setDuration(210).start();
+            header.setSelected(open);
+            body.getLayoutParams().height = from;
+            animation = android.animation.ValueAnimator.ofInt(from, target);
+            animation.setDuration(220);
+            animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            animation.addUpdateListener(a -> {
+                body.getLayoutParams().height = (Integer)a.getAnimatedValue();
+                body.requestLayout();
+            });
+            animation.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator a) {
+                    body.setVisibility(open ? View.VISIBLE : View.GONE);
+                    body.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    body.requestLayout();
+                    animation = null;
+                    if (open) box.post(() -> {
+                        if (expandedSettings == SettingsSection.this && box.isAttachedToWindow())
+                            box.requestRectangleOnScreen(new android.graphics.Rect(0, 0,
+                                    box.getWidth(), box.getHeight()), false);
+                    });
+                }
+            });
+            animation.start();
+        }
+    }
+
+    // One checked row per group. No implicit state change before password confirmation.
+    private final class SwitchGroup {
+        final java.util.List<SwitchRow> rows = new java.util.ArrayList<>();
+        final SettingsSection section;
+        int selected;
+        SwitchGroup(SettingsSection section, int initial) {
+            this.section = section;
+            selected = initial;
+        }
+        void add(String label, Runnable request) {
+            int index = rows.size();
+            SwitchRow item = new SwitchRow(label, selected == index);
+            item.setOnClickListener(v -> {
+                if (selected != index) request.run();
+            });
+            rows.add(item);
+            section.body.addView(item, -1, -2);
+        }
+        void select(int index, String value) {
+            selected = index;
+            for (int i=0; i<rows.size(); i++) rows.get(i).update(i == index);
+            section.summary.setText(value);
+        }
+    }
+
+    private final class SwitchRow extends LinearLayout {
+        boolean checked;
+        float position;
+        android.animation.ValueAnimator motion;
+        final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        final View track;
+        SwitchRow(String label, boolean initial) {
+            super(BelgeeMainActivity.this);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setMinimumHeight(dp(54));
+            setFocusable(true);
+            setContentDescription(label);
+            setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x20FFFFFF), null, round(Color.WHITE, 10)));
+            checked = initial;
+            position = initial ? 1f : 0f;
+            TextView name = text(label, 14, TEXT, false);
+            name.setPadding(dp(2), dp(9), dp(12), dp(9));
+            name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            track = new View(BelgeeMainActivity.this) {
+                @Override protected void onDraw(android.graphics.Canvas c) {
+                    float w = getWidth(), h = getHeight(), r = h / 2f;
+                    paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(0xFFFF453A, 0xFF30D158, position));
+                    c.drawRoundRect(0, 0, w, h, r, r, paint);
+                    float cx = r + (w - h) * position;
+                    paint.setColor(0x30000000);
+                    c.drawCircle(cx, r + dp(1), r - dp(2), paint);
+                    paint.setColor(Color.WHITE);
+                    c.drawCircle(cx, r, r - dp(2), paint);
+                }
+            };
+            addView(track, dp(49), dp(30));
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Switch");
+            info.setCheckable(true);
+            info.setChecked(checked);
+        }
+        void update(boolean enabled) {
+            if (checked == enabled) return;
+            checked = enabled;
+            if (motion != null) motion.cancel();
+            motion = android.animation.ValueAnimator.ofFloat(position, enabled ? 1f : 0f);
+            motion.setDuration(190);
+            motion.addUpdateListener(a -> {
+                position = (Float)a.getAnimatedValue();
+                track.invalidate();
+            });
+            motion.start();
+            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        }
+    }
+
     private void renderSettings() {
-        LinearLayout launch = card();
-
-        launch.addView(text("Обновление приложения", 16, TEXT, true));
-
-        launch.addView(text(
-                "Текущая версия: " + com.andrerinas.openheadunit.BuildConfig.VERSION_NAME,
-                13, MUTED, false));
-
+        expandedSettings = null;
+        SettingsSection updates = new SettingsSection(content, ICON_UPDATE, "Обновление приложения",
+                com.andrerinas.openheadunit.BuildConfig.VERSION_NAME);
         Button check = button("Проверить обновления", false, null);
 
         check.setOnClickListener(v -> {
@@ -1022,65 +1344,117 @@ public final class BelgeeMainActivity extends Activity {
             });
         });
 
-        launch.addView(check);
-        content.addView(launch, cardLp());
+        updates.body.addView(check);
 
-        LinearLayout aa = card();
-        aa.addView(text("Android Auto", 16, TEXT, true));
-        aa.addView(text(getString(R.string.ol_aa_note), 13, MUTED, false));
-        aa.addView(button(getString(R.string.ol_aa_advanced), false, v -> startActivity(new Intent(this, SettingsActivity.class))));
-        aa.addView(button(getString(R.string.ol_open_aa), false, v -> openAndroidAuto()));
-        content.addView(aa, cardLp());
+        SettingsSection aa = new SettingsSection(content, ICON_AUTO, "Android Auto", "");
+        aa.note(getString(R.string.ol_aa_note));
+        aa.body.addView(button(getString(R.string.ol_aa_advanced), false,
+                v -> startActivity(new Intent(this, SettingsActivity.class))));
+        aa.body.addView(button(getString(R.string.ol_open_aa), false, v -> openAndroidAuto()));
+        if (!AaScale.LOCK_SCALE) aa.body.addView(interfaceSize(), cardLp());
 
-        LinearLayout preview = card();
-        preview.addView(text("Предпросмотр интерфейса", 16, TEXT, true));
-        preview.addView(text("Проверка меню, браузера, YouTube и Android Auto на телефоне без автомобиля.", 13, MUTED, false));
-        preview.addView(button("Открыть предпросмотр", false, v -> startActivity(
-                new Intent(this, by.belgeeby.linkbridge.car.PhonePreviewActivity.class))));
-        content.addView(preview, cardLp());
+        SettingsSection preview = new SettingsSection(content, ICON_PREVIEW, "Предпросмотр интерфейса", "");
+        preview.arrow.setRotation(-90f);
+        preview.header.setOnClickListener(v -> {
+            if (expandedSettings != null) {
+                expandedSettings.expand(false);
+                expandedSettings = null;
+            }
+            startActivity(new Intent(this, by.belgeeby.linkbridge.car.PhonePreviewActivity.class));
+        });
 
-        LinearLayout output = card();
-        output.addView(text(getString(R.string.ol_output_title), 16, TEXT, true));
         boolean gap = GapService.selected(this);
-        output.addView(text(getString(gap ? R.string.ol_output_gap_note : R.string.ol_output_usb_note), 13, MUTED, false));
-        output.addView(button(getString(R.string.ol_output_usb), !gap, v -> setOutput(GapService.OUTPUT_USB)));
-        output.addView(button(getString(R.string.ol_output_gap), gap, v -> showGapPassword()));
-        content.addView(output, cardLp());
-        if (!AaScale.LOCK_SCALE) {
-            content.addView(interfaceSize(), cardLp());
-        }
-
-        if (gap) {
-            // В GAP картинка всегда прямая: «Совместимого» нет, качество — своё, кабельное не трогаем.
-            LinearLayout q = card();
-            q.addView(text(getString(R.string.ol_gap_video_title), 16, TEXT, true));
-            q.addView(text(getString(R.string.ol_gap_video_note), 13, MUTED, false));
-            String g = GapService.videoMode(this);
-            q.addView(button(getString(R.string.ol_gap_video_1080), BelgeeLinkService.VIDEO_DIRECT.equals(g), v -> setGapVideo(BelgeeLinkService.VIDEO_DIRECT)));
-//            q.addView(button(getString(R.string.ol_gap_video_720), BelgeeLinkService.VIDEO_DIRECT_LIGHT.equals(g), v -> setGapVideo(BelgeeLinkService.VIDEO_DIRECT_LIGHT)));
-//            q.addView(button(getString(R.string.ol_gap_video_480), BelgeeLinkService.VIDEO_DIRECT_SMALL.equals(g), v -> setGapVideo(BelgeeLinkService.VIDEO_DIRECT_SMALL)));
-            q.addView(text(getString(R.string.ol_gap_video_hint), 12, MUTED, false));
-            content.addView(q, cardLp());
-            return;
-        }
-        LinearLayout video = card();
-        video.addView(text(getString(R.string.ol_video_title), 16, TEXT, true));
-        String mode = LinkPreferences.get(BelgeeMainActivity.this).getString(BelgeeLinkService.PREF_VIDEO_MODE, BelgeeLinkService.VIDEO_DEFAULT);
-        video.addView(text(BelgeeLinkService.VIDEO_TRANSCODE.equals(mode)
-                ? getString(R.string.ol_video_transcode_note) : getString(R.string.ol_video_direct_note), 13, MUTED, false));
-        video.addView(button(getString(R.string.ol_video_direct), BelgeeLinkService.VIDEO_DIRECT.equals(mode), v -> setVideoMode(BelgeeLinkService.VIDEO_DIRECT)));
-//        video.addView(button(getString(R.string.ol_video_direct_light), BelgeeLinkService.VIDEO_DIRECT_LIGHT.equals(mode),
-//                v -> setVideoMode(BelgeeLinkService.VIDEO_DIRECT_LIGHT)));
-//        video.addView(button(getString(R.string.ol_video_direct_small), BelgeeLinkService.VIDEO_DIRECT_SMALL.equals(mode),
-//                v -> setVideoMode(BelgeeLinkService.VIDEO_DIRECT_SMALL)));
-        video.addView(button(getString(R.string.ol_video_transcode), BelgeeLinkService.VIDEO_TRANSCODE.equals(mode),
-                v -> setVideoMode(BelgeeLinkService.VIDEO_TRANSCODE)));
-        video.addView(text(getString(R.string.ol_video_hint), 12, MUTED, false));
-        content.addView(video, cardLp());
+        SettingsSection output = new SettingsSection(content, ICON_USB, "Способ подключения", gap ? "Wi-Fi" : "USB");
+        SwitchGroup connection = new SwitchGroup(output, gap ? 1 : 0);
+        LinearLayout modes = new LinearLayout(this);
+        modes.setOrientation(LinearLayout.VERTICAL);
+        content.addView(modes, -1, -2);
+        TextView info = text("", 13, MUTED, false);
+        info.setPadding(dp(2), dp(6), dp(2), dp(4));
+        Runnable refreshOutput = () -> {
+            boolean wifi = GapService.selected(this);
+            connection.select(wifi ? 1 : 0, wifi ? "Wi-Fi" : "USB");
+            info.setText(getString(wifi ? R.string.ol_output_gap_note : R.string.ol_output_usb_note));
+            modes.removeAllViews();
+            addVideoSettings(modes, wifi);
+        };
+        connection.add(getString(R.string.ol_output_usb), () -> {
+            setOutput(GapService.OUTPUT_USB);
+            refreshOutput.run();
+        });
+        connection.add(getString(R.string.ol_output_gap), () -> showGapPassword(refreshOutput));
+        output.body.addView(info, -1, -2);
+        refreshOutput.run();
+        addLogPanel();
     }
 
+    private void addVideoSettings(LinearLayout modes, boolean gap) {
+        if (gap) {
+            boolean menu = GapService.menuEnabled(this);
+            SettingsSection outputMode = new SettingsSection(modes, ICON_SCREEN,
+                    "Экран GAP", menu ? "FreeTUGA" : "Android Auto");
+            SwitchGroup layouts = new SwitchGroup(outputMode, menu ? 0 : 1);
+            layouts.add("FreeTUGA с плеером", () -> {
+                LinkPreferences.get(this).edit().putBoolean(GapService.PREF_GAP_MENU, true).apply();
+                layouts.select(0, "FreeTUGA");
+            });
+            layouts.add("Только Android Auto", () -> {
+                LinkPreferences.get(this).edit().putBoolean(GapService.PREF_GAP_MENU, false).apply();
+                layouts.select(1, "Android Auto");
+            });
+            outputMode.note("После выбора переподключите GAP Smart Tool. Если меню не отображается, выберите «Только Android Auto».");
+            SettingsSection quality = new SettingsSection(modes, ICON_SCREEN,
+                    getString(R.string.ol_gap_video_title),
+                    BelgeeLinkService.VIDEO_DIRECT.equals(GapService.videoMode(this)) ? "1080p" : "");
+            quality.note(getString(R.string.ol_gap_video_note));
+            quality.body.addView(button(getString(R.string.ol_gap_video_1080),
+                    BelgeeLinkService.VIDEO_DIRECT.equals(GapService.videoMode(this)), v -> {
+                        setGapVideo(BelgeeLinkService.VIDEO_DIRECT);
+                        quality.summary.setText("1080p");
+                    }));
+            quality.note(getString(R.string.ol_gap_video_hint));
+            return;
+        }
 
-    private void showGapPassword() {
+        String mode = LinkPreferences.get(this).getString(
+                BelgeeLinkService.PREF_VIDEO_MODE, BelgeeLinkService.VIDEO_DEFAULT);
+        String[] codes = {BelgeeLinkService.VIDEO_DIRECT, BelgeeLinkService.VIDEO_TRANSCODE,
+                BelgeeLinkService.VIDEO_UNIVERSAL};
+        String[] shortNames = {"Atlas Pro", "Совместимый", "Универсальный"};
+        int[] labels = {R.string.ol_video_direct, R.string.ol_video_transcode, R.string.ol_video_universal};
+        int[] notes = {R.string.ol_video_direct_note, R.string.ol_video_transcode_note, R.string.ol_universal_note};
+        int selected = codes[0].equals(mode) ? 0 : codes[2].equals(mode) ? 2 : 1;
+        SettingsSection video = new SettingsSection(modes, ICON_SCREEN, "Режим отображения", shortNames[selected]);
+        SwitchGroup display = new SwitchGroup(video, selected);
+        TextView description = text(getString(notes[selected]), 13, MUTED, false);
+        description.setPadding(dp(2), dp(5), dp(2), 0);
+        for (int i=0; i<codes.length; i++) {
+            final int index = i;
+            display.add(getString(labels[i]), () -> {
+                setVideoMode(codes[index]);
+                display.select(index, shortNames[index]);
+                description.setText(getString(notes[index]));
+            });
+        }
+        video.body.addView(description, -1, -2);
+        video.note(getString(R.string.ol_universal_hint));
+
+        boolean fast = LinkPreferences.get(this).getBoolean(BelgeeLinkService.PREF_CARBIT_FAST, false);
+        String normalLabel = "Авто · 30 FPS", fastLabel = "До 60 FPS";
+        SettingsSection carbit = new SettingsSection(modes, ICON_BOLT, "CarbitLink", fast ? fastLabel : normalLabel);
+        SwitchGroup fps = new SwitchGroup(carbit, fast ? 1 : 0);
+        fps.add("Авто · по запросу ГУ, до 30 к/с", () -> {
+            setCarbitFast(false);
+            fps.select(0, normalLabel);
+        });
+        fps.add("1920 × 1080 · до 60 к/с", () -> {
+            setCarbitFast(true);
+            fps.select(1, fastLabel);
+        });
+        carbit.note("До 60 к/с при запросе Full HD и поддержке телефоном. Для применения переподключите USB.");
+    }
+
+    private void showGapPassword(Runnable confirmed) {
         EditText password = new EditText(this);
 
         password.setHint("Введите пароль");
@@ -1109,6 +1483,7 @@ public final class BelgeeMainActivity extends Activity {
                         if ("4140".equals(password.getText().toString())) {
                             dialog.dismiss();
                             setOutput(GapService.OUTPUT_GAP);
+                            confirmed.run();
                         } else {
                             password.setError("Неверный пароль");
                             password.setText("");
@@ -1121,7 +1496,7 @@ public final class BelgeeMainActivity extends Activity {
     /** Вывод выбирается только вручную: в GAP Smart Tool — служба ждёт его по Wi-Fi; по кабелю — служба GAP останавливается. */
     private void setOutput(String output) {
         LinkPreferences.get(BelgeeMainActivity.this).edit().putString(GapService.PREF_OUTPUT, output).apply();
-        EventLog.add("Вывод Android Auto: " + (GapService.OUTPUT_GAP.equals(output) ? "в GAP Smart Tool по Wi-Fi" : "по кабелю (QDLink)"));
+        EventLog.add("Вывод Android Auto: " + (GapService.OUTPUT_GAP.equals(output) ? "в GAP Smart Tool по Wi-Fi" : "по кабелю (QDLink / CarbitLink)"));
         if (GapService.OUTPUT_GAP.equals(output)) {
             // Экран и приёмник AA — у одного режима за раз. Останавливаем без оглядки на состояние: кабельное
             // подключение могло ещё открывать аксессуар (состояние пока WAITING) и запустилось бы уже при GAP.
@@ -1131,7 +1506,6 @@ public final class BelgeeMainActivity extends Activity {
             // Так же без оглядки: служба GAP могла только что запуститься и ещё не объявить состояние.
             startService(new Intent(this, GapService.class).setAction(GapService.ACTION_STOP));
         }
-        render();
     }
 
     /** «Масштаб Android Auto»: 50–100 % шагом 5, 100 % — как было; сохраняется при каждом изменении. */
@@ -1174,47 +1548,166 @@ public final class BelgeeMainActivity extends Activity {
     private void setGapVideo(String mode) {
         LinkPreferences.get(BelgeeMainActivity.this).edit().putString(GapService.PREF_GAP_VIDEO, mode).apply();
         EventLog.add("Качество в GAP Smart Tool: " + mode);
-        render();
+    }
+
+    private void setCarbitFast(boolean fast) {
+        LinkPreferences.get(this).edit().putBoolean(BelgeeLinkService.PREF_CARBIT_FAST, fast).apply();
     }
 
     private void setVideoMode(String mode) {
         LinkPreferences.get(BelgeeMainActivity.this).edit().putString(BelgeeLinkService.PREF_VIDEO_MODE, mode).apply();
         EventLog.add("Режим видео: " + mode);
-        render();
     }
 
-    // ---------- Журнал ----------
+    private static final String ICON_LOG =
+            "M6 3H14L19 8V20Q19 21 18 21H6Q5 21 5 20V4Q5 3 6 3Z M14 3V8H19 M8 12H16 M8 16H14";
 
-//    private void renderLog() {
-//        LinearLayout card = card();
-//        card.addView(text(getString(R.string.ol_tab_log), 16, TEXT, true));
-//        // Кнопки — над журналом: до них не листать 300 строк.
-//        LinearLayout r = row();
-//        r.addView(button(getString(R.string.ol_save_log), false, v -> new Thread(() -> {
-//            // Чтение и запись всего журнала — не на главном потоке; результат — плашкой.
-//            String msg;
-//            try {
-//                msg = getString(R.string.ol_saved, EventLog.export(this));
-//            } catch (Exception e) {
-//                msg = getString(R.string.ol_save_failed, e.getMessage());
-//            }
-//            String m = msg;
-//            ui.post(() -> ToastUtils.showToast(this, m, Toast.LENGTH_LONG, true));
-//        }, "ol-log-save").start()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-//        r.addView(button(getString(R.string.ol_clear), false, v -> new Thread(() -> {
-//            // Очистка ждёт идущую выгрузку журнала — не на главном потоке.
-//            EventLog.wipeFile();
-//            ui.post(this::render);
-//        }, "ol-log-wipe").start()),
-//                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-//        card.addView(r);
-//        logView = text(EventLog.tail(300), 11, 0xFFC3C9D1, false);
-//        logView.setTypeface(Typeface.MONOSPACE);
-//        logView.setTextIsSelectable(true);
-//        logVersion = EventLog.version();
-//        card.addView(logView);
-//        content.addView(card, cardLp());
-//    }
+    private void addLogPanel() {
+        logSection = new SettingsSection(content, ICON_LOG, "Журнал FreeTUGA",
+                com.andrerinas.openheadunit.BuildConfig.VERSION_NAME);
+        logSection.summary.setTextColor(MUTED);
+        logSection.note("Здесь показаны последние 150 событий. В файл сохраняется весь журнал этой версии.");
+        logScroll = new android.widget.ScrollView(this) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN)
+                    getParent().requestDisallowInterceptTouchEvent(canScrollVertically(-1) || canScrollVertically(1));
+                else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        logScroll.setBackground(round(0xFF101319, 12));
+        logScroll.setVerticalScrollBarEnabled(true);
+        logView = text("", 12, 0xFFE0E4EB, false);
+        logView.setTypeface(android.graphics.Typeface.MONOSPACE);
+        logView.setPadding(dp(10), dp(10), dp(10), dp(10));
+        logScroll.addView(logView, -1, -2);
+        logSection.body.addView(logScroll, -1, dp(200));
+        LinearLayout actions = row();
+        actions.setBaselineAligned(false);
+        logClearButton = logAction("Очистить лог", true, v -> confirmLogClear());
+        logButton = logAction("Скачать лог", false, v -> saveLog());
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1f);
+        left.rightMargin = dp(4);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1f);
+        right.leftMargin = dp(4);
+        actions.addView(logClearButton, left);
+        actions.addView(logButton, right);
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, -2);
+        bar.topMargin = dp(10);
+        logSection.body.addView(actions, bar);
+        updateLogButton();
+    }
+
+    private Button logButton, logClearButton;
+    private boolean logClearing;
+
+    private Button logAction(String label, boolean gold, View.OnClickListener action) {
+        Button b = button(label, false, action);
+        styleGlassAction(b, gold ? 0xFF322000 : Color.WHITE,
+                gold ? new int[]{0xFFFFFFDC, 0xFFFFDA42, 0xDEC78506, 0xFFFFF3A0}
+                     : new int[]{0xFFFFE6E6, 0xFFFF8686, 0xD6FC343F, 0xFFFFC1C1},
+                gold ? new int[]{0xFFFFF59A, 0xFFFFD83D, 0xFFF4AE11, 0xFFFFD956}
+                     : new int[]{0xFFE44451, 0xFFBD2131, 0xFF9D1225, 0xFFD52C40});
+        b.setPadding(dp(5), dp(6), dp(5), dp(6));
+        b.setTextSize(14);
+        b.setMaxLines(2);
+        if (Build.VERSION.SDK_INT >= 26)
+            b.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        b.setStateListAnimator(null);
+        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                b, android.animation.PropertyValuesHolder.ofFloat("scaleX",1f,.95f,1.016f,.992f,1.003f,1f),
+                android.animation.PropertyValuesHolder.ofFloat("scaleY",1f,.87f,1.065f,.975f,1.009f,1f));
+        pulse.setDuration(740L);
+        pulse.setInterpolator(new android.view.animation.LinearInterpolator());
+        b.setOnClickListener(v -> {
+            if (logSaving || logClearing) return;
+            pulse.cancel();
+            pulse.start();
+            action.onClick(v);
+        });
+        return b;
+    }
+
+    private void updateLogButton() {
+        if (logButton == null || logClearButton == null) return;
+        boolean idle = !logSaving && !logClearing;
+        logButton.setEnabled(idle);
+        logClearButton.setEnabled(idle);
+        logButton.setText(logSaving ? "Сохранение…" : "Скачать лог");
+        logClearButton.setText(logClearing ? "Очистка…" : "Очистить лог");
+    }
+
+    private void confirmLogClear() {
+        if (logSaving || logClearing) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Очистить лог?")
+                .setMessage("Все записи журнала этой версии будут удалены. Скачанные файлы останутся в Загрузках.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Очистить", (dialog, which) -> clearFreeTugaLog())
+                .show();
+    }
+
+    private void clearFreeTugaLog() {
+        if (logSaving || logClearing) return;
+        logClearing = true;
+        updateLogButton();
+        new Thread(() -> {
+            String result;
+            try {
+                EventLog.clearForUser();
+                result = "Лог очищен";
+            } catch (Exception failure) {
+                result = "Не удалось полностью очистить лог. Попробуйте ещё раз.";
+            }
+            String message = result;
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                logClearing = false;
+                updateLogButton();
+                refreshLog(true);
+                ToastUtils.showToast(this, message, Toast.LENGTH_SHORT, true);
+            });
+        }, "FreeTUGA-clear-log").start();
+    }
+
+    private void refreshLog(boolean force) {
+        if (logSection == null || expandedSettings != logSection || logView == null) return;
+        long change = EventLog.version();
+        if (!force && (change == logVersion || logScroll.canScrollVertically(1))) return;
+        logVersion = change;
+        String tail = EventLog.tail(150);
+        logView.setText(tail.isEmpty() ? "Событий пока нет" : tail);
+        android.widget.ScrollView target = logScroll;
+        target.post(() -> {
+            if (target == logScroll && expandedSettings == logSection)
+                target.scrollTo(0, target.getChildAt(0).getHeight());
+        });
+    }
+
+    private void saveLog() {
+        if (logSaving || logClearing) return;
+        logSaving = true;
+        updateLogButton();
+        android.content.Context appContext = getApplicationContext();
+        new Thread(() -> {
+            String result;
+            try {
+                result = "Сохранено в " + EventLog.export(appContext);
+            } catch (Exception failure) {
+                EventLog.error("Сохранение журнала FreeTUGA", failure);
+                result = "Не удалось сохранить журнал. Проверьте свободное место.";
+            }
+            String message = result;
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                logSaving = false;
+                updateLogButton();
+                ToastUtils.showToast(this, message, Toast.LENGTH_LONG, true);
+            });
+        }, "FreeTUGA-export").start();
+    }
 
     // ---------- элементы ----------
 

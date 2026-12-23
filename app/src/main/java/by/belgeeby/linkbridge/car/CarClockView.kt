@@ -21,9 +21,7 @@ import kotlin.math.*
 internal class CarClockView(context: Context, private val thumbnail: Boolean = false) : View(context) {
     var clockStyle = CarClockStyle.CLASSIC
         set(value) { if (field != value) { field = value; previousTime = ""; lastTime = ""; invalidate() } }
-    var showDate = true
-        set(value) { if (field != value) { field = value; invalidate() } }
-    var showFrame = true
+    var dateOnly = false
         set(value) { if (field != value) { field = value; invalidate() } }
     // 0 = style's original colors; any other value is an accent override.
     var customColor = 0
@@ -89,6 +87,39 @@ internal class CarClockView(context: Context, private val thumbnail: Boolean = f
     }
     private fun timeString(calendar: Calendar): String = String.format(Locale.US, "%02d:%02d", calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE))
 
+    // Cache the rendered outline, independent of any parent rotation or scaling.
+    private var probing = false
+    private var measuredInk: RectF? = null
+    private var inkStamp = ""
+    var onInkChanged: (() -> Unit)? = null
+
+    fun visibleInk(): RectF {
+        if (width <= 0 || height <= 0) return RectF()
+        val stamp = "$width/$height/$clockStyle/$dateOnly/$customColor"
+        if (stamp == inkStamp) measuredInk?.let { return RectF(it) }
+        val bitmap = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888)
+        val data = IntArray(width*height)
+        probing = true
+        try {
+            onDraw(Canvas(bitmap))
+            bitmap.getPixels(data,0,width,0,0,width,height)
+        } finally {
+            probing = false
+            bitmap.recycle()
+        }
+        var l=width; var t=height; var r=-1; var b=-1
+        for (y in 0 until height) for (x in 0 until width) {
+            if ((data[y*width+x] ushr 24) > 16) {
+                l=min(l,x); r=max(r,x); t=min(t,y); b=max(b,y)
+            }
+        }
+        val result=if(r<l) RectF(0f,0f,width.toFloat(),height.toFloat())
+            else RectF(l.toFloat(),t.toFloat(),r+1f,b+1f)
+        inkStamp=stamp
+        measuredInk=RectF(result)
+        return result
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
@@ -96,6 +127,11 @@ internal class CarClockView(context: Context, private val thumbnail: Boolean = f
         val now = if (thumbnail) sample else cal
         val time = timeString(now)
         val dateKey = "${now.get(Calendar.YEAR)}-${now.get(Calendar.DAY_OF_YEAR)}-${now.timeZone.id}"
+        if (!probing && !thumbnail && measuredInk!=null &&
+            (if (dateOnly) dateKey!=cachedDateKey else !clockStyle.isAnalog && lastTime!=time)) {
+            measuredInk=null
+            onInkChanged?.invoke()
+        }
         if (dateKey != cachedDateKey) {
             dayFormatter.timeZone = now.timeZone; dateFormatter.timeZone = now.timeZone
             cachedDay = dayFormatter.format(now.time).replaceFirstChar { it.uppercase(dateLocale) }
@@ -108,49 +144,34 @@ internal class CarClockView(context: Context, private val thumbnail: Boolean = f
         }
         val phase = if (thumbnail || previousTime.length != 5) 1f else ((elapsed - flipStart) / 420f).coerceIn(0f, 1f)
         val w = width.toFloat(); val h = height.toFloat()
+        if (dateOnly) {
+            if (clockStyle == CarClockStyle.CLASSIC) {
+                val value = "${cachedDay.lowercase(dateLocale)} · $cachedDate"
+                text(canvas, value, w/2, h/2, h*.49f, accent(white), normal, w*.96f)
+            } else {
+                text(canvas, cachedDay, w/2, h*.29f, h*.34f, accent(white), bold, w*.95f)
+                text(canvas, cachedDate, w/2, h*.71f, h*.29f, accent(gray), normal, w*.95f)
+            }
+            if (!probing && isShown && isAttachedToWindow) postInvalidateDelayed(60000L - now.timeInMillis % 60000L)
+            return
+        }
         if (clockStyle.isAnalog) {
-            // Date lives beside the dial, never across its hands or markings.
-            val dialSize = min(h * .97f, w * (if (showDate) .48f else .97f))
-            val dateWidth = if (showDate) min(w * .50f, dialSize * 1.65f) else 0f
-            val gap = if (showDate) min(h * .11f, w * .035f) else 0f
-            val left = (w - dialSize - gap - dateWidth) / 2f
-            val save = fit(canvas, 180f, 180f, RectF(left, (h-dialSize)/2, left+dialSize, (h+dialSize)/2))
+            val save = fit(canvas, 180f, 180f, RectF(0f,0f,w,h))
             analog(canvas, now, time)
             canvas.restoreToCount(save)
-            if (showDate) drawDate(canvas, left + dialSize + gap, dateWidth, h, false)
+        } else if (clockStyle == CarClockStyle.CLASSIC) {
+            text(canvas, time, w/2, h/2, h*.71f, accent(white), bold, w*.97f)
         } else {
-            if (clockStyle == CarClockStyle.CLASSIC) {
-                val timeWidth = if (showDate) w * .40f else w
-                text(canvas, time, timeWidth/2, h/2, h*.71f, accent(white), bold, timeWidth*.97f)
-                if (showDate) {
-                    line(canvas, timeWidth, h*.20f, timeWidth, h*.80f, accent(green), max(1f, h*.017f))
-                    val value = "${cachedDay.lowercase(dateLocale)} · $cachedDate"
-                    text(canvas, value, timeWidth+(w-timeWidth)/2, h/2, h*.276f, accent(white), normal, (w-timeWidth)*.96f)
-                }
-            } else {
-                val timeWidth = if (showDate) w * .58f else w
-                val save = fit(canvas, 220f, 100f, RectF(0f, 0f, timeWidth, h))
-                digital(canvas, time, phase)
-                canvas.restoreToCount(save)
-                if (showDate) {
-                    line(canvas, timeWidth, h*.20f, timeWidth, h*.80f, accent(green), max(1f, h*.017f))
-                    drawDate(canvas, timeWidth + w*.018f, w-timeWidth-w*.025f, h, true)
-                }
-            }
+            val save = fit(canvas, 220f, 100f, RectF(0f,0f,w,h))
+            digital(canvas, time, phase)
+            canvas.restoreToCount(save)
         }
         // No timers for thumbnails. Hidden/detached views do not keep updating.
-        if (!thumbnail && isShown && isAttachedToWindow) {
+        if (!probing && !thumbnail && isShown && isAttachedToWindow) {
             if (clockStyle == CarClockStyle.FLIP && phase < 1f) postInvalidateOnAnimation()
             else if (clockStyle.isAnalog) postInvalidateDelayed(100L)
             else postInvalidateDelayed(if (clockStyle == CarClockStyle.FLIP) 100L else 1000L)
         }
-    }
-
-    private fun drawDate(c: Canvas, left: Float, w: Float, h: Float, digital: Boolean) {
-        if (w <= 0f) return
-        val size = h * if (digital) .24f else .14f
-        text(c, cachedDay, left+w/2, h*.42f, size, accent(white), bold, w*.95f)
-        text(c, cachedDate, left+w/2, h*.62f, size*.86f, accent(gray), normal, w*.95f)
     }
 
     private fun digital(c: Canvas, time: String, phase: Float) {
@@ -245,14 +266,6 @@ internal class CarClockView(context: Context, private val thumbnail: Boolean = f
         paint(0xFF181D21.toInt())
         p.shader=RadialGradient(76f,58f,115f,intArrayOf(if(minimal) 0xFF22262B.toInt() else 0xFF30343A.toInt(),0xFF080B0E.toInt()),null,Shader.TileMode.CLAMP)
         c.drawCircle(90f,90f,83f,p); p.shader=null
-        if(showFrame) {
-            if(neon) for(i in 4 downTo 1) circle(c,90f,90f,83f,Color.argb(23,Color.red(ring),Color.green(ring),Color.blue(ring)),i*2.3f)
-            if(!minimal && !neon && !gt && !car) {
-                paint(ring,3.8f); p.shader=LinearGradient(10f,0f,160f,180f,intArrayOf(ring,white,ring,0xFF45494B.toInt(),ring),null,Shader.TileMode.CLAMP)
-                c.drawCircle(90f,90f,83f,p); p.shader=null
-                circle(c,90f,90f,78.5f,ring,.7f)
-            } else circle(c,90f,90f,83f,ring,if(minimal) 1f else 3f)
-        }
         for(j in 0 until 60) {
             if(minimal && j%5!=0) continue
             val major=j%5==0
@@ -291,4 +304,18 @@ internal class CarClockView(context: Context, private val thumbnail: Boolean = f
         line(c,90f,90f+tail,90f,90f-length,color,stroke)
         c.restoreToCount(s)
     }
+}
+
+// Both clock placement and drag collision checks use the same local rectangle.
+internal fun View.ftClockRenderer(): CarClockView? = when(this) {
+    is CarClockView -> this
+    is android.widget.LinearLayout -> getChildAt(0) as? CarClockView
+    else -> null
+}
+
+internal fun View.ftLocalInk(): RectF {
+    val renderer=ftClockRenderer()
+    if (renderer==null || renderer.width!=width || renderer.height!=height)
+        return RectF(0f,0f,width.toFloat(),height.toFloat())
+    return renderer.visibleInk()
 }

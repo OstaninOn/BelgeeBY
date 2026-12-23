@@ -7,6 +7,7 @@
         rikka.shizuku.provider, rikka.shizuku.api, rikka.shizuku.shared, rikka.shizuku.aidl, com.topjohnwu.superuser" />
 
     <queries>
+        <package android:name="ru.yandex.music" />
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.syu.ms" />
         <intent>
@@ -116,7 +117,7 @@
         android:name=".App"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="BelgeeBY"
+        android:label="AA-FreeTUGA"
         android:largeHeap="true"
         android:supportsRtl="true"
         tools:ignore="GoogleAppIndexingWarning">
@@ -478,7 +479,7 @@
             android:name="by.belgeeby.linkbridge.BelgeeMainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:label="BelgeeBY"
+            android:label="AA-FreeTUGA"
             android:theme="@style/OlTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -546,5 +547,17 @@
             android:resizeableActivity="true"
             android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <service
+            android:name="by.belgeeby.linkbridge.car.FtMusicAccess"
+            android:label="AA-FreeTUGA"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+            <meta-data android:name="android.service.notification.disabled_filter_types"
+                android:value="1,2,4,8" />
+        </service>
     </application>
 </manifest>

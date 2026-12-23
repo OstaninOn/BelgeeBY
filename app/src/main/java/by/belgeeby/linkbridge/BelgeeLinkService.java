@@ -1,5 +1,6 @@
 package by.belgeeby.linkbridge;
 
+import by.belgeeby.linkbridge.carbit.CarbitBridge;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -89,6 +90,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
     public static final String VIDEO_DIRECT = "direct";
     public static final String VIDEO_DIRECT_LIGHT = "direct720";
     public static final String VIDEO_DIRECT_SMALL = "direct480";
+    public static final String VIDEO_UNIVERSAL = "universal";
     public static final String VIDEO_TRANSCODE = "transcode";
     /** По умолчанию — совместимый: проверен в машине; прямой быстрее, но зависит от декодера ГУ. */
     public static final String VIDEO_DEFAULT = VIDEO_TRANSCODE;
@@ -180,6 +182,8 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
     private OutputStream out;
     private Timer timer;
     private volatile LinkSession session;
+    private volatile CarbitBridge carbit;
+    public static final String PREF_CARBIT_FAST = "carbit1080fast";
     private volatile boolean connected;
     /** Сигнал Android «машина отсоединена» — пока есть USB-соединение. */
     private BroadcastReceiver detachReceiver;
@@ -229,7 +233,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
         startForegroundWithMicrophone();
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "belgeeby:link");
         wakeLock.setReferenceCounted(false);
-        EventLog.add("BelgeeBY " + BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_SHA + ") запущен. Телефон: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE);
+        EventLog.add("FreeTUGA " + BuildConfig.VERSION_NAME + " запущена. Телефон: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE);
     }
 
     /**
@@ -369,6 +373,17 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
             return;
         }
         UsbAccessory acc = list[0];
+        String maker = acc.getManufacturer();
+        String model = acc.getModel();
+        boolean carbitUsb = "Carbit".equals(maker) && "CarbitDriverOversea".equals(model);
+        boolean qdUsb = ("Neusoft".equals(maker) && "QDriveLink".equals(model))
+                || ("AndroidLink".equals(maker) && "AndroidLink".equals(model));
+        if (!carbitUsb && !qdUsb) {
+            EventLog.add("USB: неизвестный аксессуар " + maker + " / " + model);
+            connectFailed(attempt, getString(R.string.ol_car_not_found));
+            return;
+        }
+        EventLog.add(carbitUsb ? "USB → CarbitLink" : "USB → QDLink");
         EventLog.add("USB: аксессуар «" + acc.getManufacturer() + " / " + acc.getModel() + "», версия " + acc.getVersion());
         if (!usb.hasPermission(acc)) {
             EventLog.add("USB: нет разрешения на аксессуар");
@@ -380,7 +395,13 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
         // Ждём без блокировки сервиса: «Стоп» в это время не должен подвешивать главный поток.
         while (pfd == null && tries < OPEN_WAIT_S && !stopping && attempt == connectAttempt) {
             tries++;
-            pfd = usb.openAccessory(acc);
+            try {
+                pfd = usb.openAccessory(acc);
+            } catch (IllegalArgumentException | SecurityException ex) {
+                EventLog.add("USB: аксессуар отключён или доступ отозван");
+                connectFailed(attempt, getString(R.string.ol_car_not_found));
+                return;
+            }
             if (pfd == null) {
                 if (tries == 1) {
                     EventLog.add("USB: аксессуар занят — ждём, пока его отпустит прежнее соединение (до " + OPEN_WAIT_S + " с)");
@@ -425,7 +446,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                 stopAaIfOwner();
                 return;
             }
-            open(pfd, new FileInputStream(pfd.getFileDescriptor()), new FileOutputStream(pfd.getFileDescriptor()));
+            open(pfd, new FileInputStream(pfd.getFileDescriptor()), new FileOutputStream(pfd.getFileDescriptor()), carbitUsb);
             watchDetach();
         }
     }
@@ -487,13 +508,13 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
             socket = new Socket(target.substring(0, colon), Integer.parseInt(target.substring(colon + 1)));
             socket.setTcpNoDelay(true);
             EventLog.add("Имитатор ГУ: подключились к " + target);
-            open(socket, socket.getInputStream(), socket.getOutputStream());
+            open(socket, socket.getInputStream(), socket.getOutputStream(), false);
         } catch (IOException e) {
             idle(getString(R.string.ol_sim_unavailable, target, e.getMessage()));
         }
     }
 
-    private void open(Closeable l, InputStream i, OutputStream o) {
+    private void open(Closeable l, InputStream i, OutputStream o, boolean carbitUsb) {
         wakeLock.acquire();
         link = l;
         in = i;
@@ -511,6 +532,36 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
         firstWriteDone = false;
         setState(State.HANDSHAKE, getString(R.string.ol_waiting_hu));
         timer = new Timer("ol-timer");
+        if (carbitUsb) {
+            boolean fast = LinkPreferences.get(this).getBoolean(PREF_CARBIT_FAST, false);
+            setState(State.HANDSHAKE, "CarbitLink · ожидание параметров ГУ");
+            carbit = new CarbitBridge(i, o, l, fast, new CarbitBridge.Sink() {
+                @Override public boolean configure(int w, int height, int fps, int bitrate) {
+                    if (!h.live()) return false;
+                    EventLog.add("CarbitLink: " + w + "×" + height + ", до " + fps + " к/с");
+                    carScreenFor(s, w, height, fps, bitrate);
+                    if (fps > 30 && h.live() && CarScreen.current() == null) {
+                        EventLog.add("CarbitLink: повтор запуска кодировщика при 30 к/с");
+                        carScreenFor(s, w, height, 30, bitrate);
+                    }
+                    return h.live() && CarScreen.current() != null;
+                }
+                @Override public void touch(TouchPointers.Frame frame) { h.touch(frame); }
+                @Override public void keyFrame() { h.requestKeyFrame(); }
+                @Override public void ended(String reason) {
+                    new Thread(() -> close("CarbitLink: " + reason, s, true), "carbit-close").start();
+                }
+                @Override public boolean online() {
+                    try {
+                        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+                        android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                        return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    } catch (RuntimeException ignored) { return false; }
+                }
+            });
+            carbit.start();
+            return;
+        }
         new Thread(() -> readLoop(s, i), "ol-reader").start();
         new Thread(() -> writeLoop(s, o, box.q), "ol-writer").start();
         timer.schedule(new TimerTask() {
@@ -552,6 +603,9 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                 return;
             }
             connected = false;
+            CarbitBridge oldBridge = carbit;
+            carbit = null;
+            if (oldBridge != null) new Thread(oldBridge::stop, "carbit-stop").start();
             l = link;
             link = null;
             in = null;
@@ -576,14 +630,6 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
             }
         } catch (Exception ignored) {
         }
-        // Выгрузка — чтение и запись всего журнала: не на главном потоке («Стоп» из уведомления).
-        new Thread(() -> {
-            try {
-                EventLog.add("Журнал выгружен: " + EventLog.export(this));
-            } catch (Exception e) {
-                EventLog.error("выгрузка журнала", e);
-            }
-        }, "ol-log-export").start();
         if (idle) {
             synchronized (this) {
                 // Пока чистили, кабель вставили снова — новый сеанс уже идёт, сервис не останавливаем.
@@ -688,6 +734,11 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
 
     /** Экран машины для сеанса owner: запуск, начатый устаревшим сеансом, не подменит показ нового. */
     void carScreenFor(LinkSession owner, int carWidth, int carHeight) {
+        carScreenFor(owner, carWidth, carHeight, CarScreen.FRAME_RATE, BITRATE);
+    }
+
+    private void carScreenFor(LinkSession owner, int carWidth, int carHeight, int fps, int bitrate) {
+        final CarbitBridge bridge = carbit;
         if (owner != session || CarScreen.current() != null) {
             return;
         }
@@ -695,9 +746,9 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
         Packets.Video v = new Packets.Video();
         v.width = carWidth;
         v.height = carHeight;
-        v.frameRate = CarScreen.FRAME_RATE;
-        v.bitRate = BITRATE;
-        encoderBitrate = BITRATE;
+        v.frameRate = fps;
+        v.bitRate = bitrate;
+        encoderBitrate = bitrate;
         v.frameInterval = DEFAULT_KEY_INTERVAL;
         LinkSession s = owner;
         // Колбэки видео пишут в очередь своего сеанса: кадр старого кодировщика в новый сеанс не попадёт.
@@ -708,7 +759,10 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
             }
             box = outbox;
         }
-        String mode = videoMode();
+        String selectedMode = videoMode();
+        final boolean universal = VIDEO_UNIVERSAL.equals(selectedMode);
+        // Keep the original negotiated encoder and transport on both USB protocols.
+        String mode = bridge == null && !universal ? selectedMode : VIDEO_TRANSCODE;
         // Режим — локально: в поля direct/directSize — только вместе с публикацией экрана, после проверки сеанса.
         // Atlas Pro uses a dedicated 1920x720 composed projection. Other modes stay unchanged.
         boolean atlasMenu = VIDEO_DIRECT.equals(mode);
@@ -736,6 +790,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
 
             @Override
             public void onCodecConfig(byte[] spsPps) {
+                if (bridge != null) { bridge.config(spsPps); return; }
                 if (s.videoPlaying()) {
                     if (box.acceptVideo(true)) {
                         box.offer(s.videoPacket(spsPps, 0, spsPps.length));
@@ -745,6 +800,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
 
             @Override
             public void onFrame(byte[] data, int off, int len, boolean keyFrame) {
+                if (bridge != null) { bridge.frame(data, off, len, keyFrame); return; }
                 if (s.videoPlaying()) {
                     if (box.acceptVideo(keyFrame)) {
                         box.offer(s.videoPacket(data, off, len));
@@ -776,6 +832,10 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                 return;
             }
             screen.publish();
+            if (bridge != null) {
+                videoWidth = v.width;
+                videoHeight = v.height;
+            }
             direct = isDirect;
             directSize = size;
             if (isDirect) {
@@ -793,7 +853,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                     EventLog.add("Atlas Pro: projection " + screen.width() + "x" + screen.height()
                             + ", HU requested " + carWidth + "x" + carHeight);
                 }
-                CarProjection.show(this, screen, atlasMenu, carWidth, carHeight);
+                CarProjection.show(this, screen, atlasMenu, carWidth, carHeight, universal);
             }
             sendAap(AapService.ACTION_START_SELF_MODE);
         }
@@ -841,7 +901,8 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
                         cancel();
                         // Пока AA запускался, статус перезаписывался «запускаем Android Auto»; видео уже идёт — вернуть.
                         LinkSession s = session;
-                        if (s != null && s.videoPlaying()) {
+                        CarbitBridge mirror = carbit;
+                        if (s != null && (mirror != null ? mirror.playing() : s.videoPlaying())) {
                             setState(State.RUNNING, runningText());
                         }
                         return;
@@ -951,6 +1012,7 @@ public final class BelgeeLinkService extends Service implements LinkSession.Host
     }
 
     private String runningText() {
+        if (carbit != null) return "CarbitLink · " + videoWidth + "×" + videoHeight;
         return direct ? getString(R.string.ol_running_direct, directSize.getHeight())
                 : getString(R.string.ol_running_transcode, videoWidth, videoHeight, encoderBitrate / 1e6);
     }

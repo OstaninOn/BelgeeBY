@@ -38,8 +38,15 @@ internal class CarLauncherView(
             }
         }
 
+        private fun dockLabel(): CharSequence = android.text.SpannableString("FT").apply {
+            setSpan(android.text.style.ForegroundColorSpan(Color.WHITE),
+                0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(0xFFFF4444.toInt()),
+                1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
         internal fun styleDock(view: TextView, size: Int) {
-            view.text = "BY"
+            view.text = dockLabel()
             view.gravity = Gravity.CENTER
             view.setTextColor(Color.WHITE)
             view.typeface = Typeface.DEFAULT_BOLD
@@ -47,10 +54,90 @@ internal class CarLauncherView(
             view.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = size * 0.35f
-                setColor(0xFFE53935.toInt())
+                setColor(0xFF20242B.toInt())
                 setStroke((size * 0.070f).toInt().coerceAtLeast(1), 0xFF808080.toInt())
             }
         }
+    }
+
+    // Paint only the two junctions, after the wallpaper and before the player.
+    private val seamPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.BLACK
+        style=android.graphics.Paint.Style.FILL
+    }
+    private val seamPath=android.graphics.Path()
+    override fun drawChild(canvas:android.graphics.Canvas, child:View, drawingTime:Long):Boolean {
+        val panel=musicPanel
+        if(musicTransition==null && panel!=null && child===panel && webPanel===panel && panel.visibility==View.VISIBLE){
+            val r=panel.musicSeamRadius()
+            if(r>0f){
+                val x=if(panel.musicDockLeft())panel.x+panel.width else panel.x
+                val top=panel.y
+                val bottom=top+panel.height
+                val k=r*.55228475f
+                seamPath.rewind()
+                seamPath.moveTo(x-r,top)
+                seamPath.cubicTo(x-r+k,top,x,top+r-k,x,top+r)
+                seamPath.cubicTo(x,top+r-k,x+r-k,top,x+r,top)
+                seamPath.close()
+                seamPath.moveTo(x-r,bottom)
+                seamPath.cubicTo(x-r+k,bottom,x,bottom-r+k,x,bottom-r)
+                seamPath.cubicTo(x,bottom-r+k,x+r-k,bottom,x+r,bottom)
+                seamPath.close()
+                canvas.drawPath(seamPath,seamPaint)
+            }
+        }
+        return super.drawChild(canvas,child,drawingTime)
+    }
+    private var useAutoPlayer = context.getSharedPreferences("belgee_menu_appearance", Context.MODE_PRIVATE)
+        .getBoolean("ft_auto_player_v1", true)
+    private val ftPlayer = FtPlayerView(context, { dismissFtPlayer() }, { showAuto() }, { ftCommand(it) })
+    private val ftClock = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow || !available || !open || !useAutoPlayer) return
+            if (ftPlayer.visibility == View.VISIBLE && !parkedVerified()) hideFtPlayer()
+            val reading = FtPlayback.snapshot()
+            dashboardWidgets?.setMusic(reading)
+            ftPlayer.update(reading)
+            postDelayed(this, 500L)
+        }
+    }
+
+    private fun ftCommand(action: MusicCommand) {
+        if (!available || !open || !parkedVerified()) return
+        if (!FtPlayback.command(context, action)) showAuto()
+    }
+
+    private fun hideFtPlayer() {
+        ftPlayer.resetPanel()
+        ftPlayer.visibility = View.GONE
+    }
+
+    private var ftFromWidget = false
+
+    private fun dismissFtPlayer() {
+        if (!available || !open || !parkedVerified()) {
+            hideFtPlayer()
+            return
+        }
+        ftPlayer.revealFrom(musicSourceBounds(ftFromWidget), false) { hideFtPlayer() }
+    }
+
+    private fun showFtPlayer(fromWidget: Boolean) {
+        if (!available || !open || !parkedVerified()) return
+        pressedTarget = null
+        ftFromWidget = fromWidget
+        ftPlayer.resetPanel(fromWidget)
+        ftPlayer.visibility = View.VISIBLE
+        ftPlayer.update(FtPlayback.snapshot())
+        ftPlayer.bringToFront()
+        ftPlayer.revealFrom(musicSourceBounds(ftFromWidget), true) {}
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        removeCallbacks(ftClock)
+        post(ftClock)
     }
 
     private val menu = FrameLayout(context)
@@ -58,9 +145,11 @@ internal class CarLauncherView(
     private val autoTile: View
     private val browserTile: View
     private val youtubeTile: View
+    private val musicTile: View
     private val settingsTile: View
     // BELGEE_GU_SETTINGS_SIZE_V1
     private val carSettingsContext = CarSettingsSizing.context(context, phonePreview)
+    private var resetWallpaperControls: (() -> Unit)? = null
     private val settingsPanel = FrameLayout(carSettingsContext)
     private val settingsClose = TextView(context)
     private val artwork = ImageView(context)
@@ -74,19 +163,28 @@ internal class CarLauncherView(
     private var settingsDownTime = 0L
     private val connectionStatus: TextView
     private var webPanel: BrowserPanel? = null
+    private var musicPanel: BrowserPanel? = null
+    private var musicExpanded = false
+    private val musicMetadata = MusicMetadata {
+        dashboardWidgets?.setMusic(it)
+        musicPanel?.showMusicPlaying(it?.state=="playing")
+    }
     private var webGesture = false
     private var webDownTime = 0L
     private val parkingWatchdog = object : Runnable {
         override fun run() {
-            if (webPanel == null) return
-            if (!parkedVerified()) closeWeb() else postDelayed(this, 100)
+            if (webPanel == null && musicPanel == null) return
+            if (!available || !parkedVerified()) closeWeb() else postDelayed(this, 100)
         }
     }
     var onPreviewClose: (() -> Unit)? = null
     private var available = false
     private var open = false
+    // Hide AA behind unused bands only while the launcher is open.
+    internal var universalBackdrop: android.view.View? = null
     private var pressedTarget: View? = null
     // BELGEE_CLOCK_MOVE_V1
+    private var deskEditor: FtDeskEditor? = null
     private var clockDragController: CarClockDragController? = null
     private var iconController: CarIconController? = null
     // BELGEE_WIDGETS_V1
@@ -115,13 +213,7 @@ internal class CarLauncherView(
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
 
-        val clockFrame = ImageView(context).apply {
-            setImageResource(R.drawable.belgee_menu_clock_frame)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
         menu.addView(menuLogo, LayoutParams(0, 0))
-        menu.addView(clockFrame, LayoutParams(0, 0))
         // The visible icons are part of the artwork. Independent hit targets follow
         // the same proportions on every projection size, including 1760 x 720.
         // BELGEE_ICONS_V1 — individual tiles, original app callbacks retained.
@@ -140,6 +232,7 @@ internal class CarLauncherView(
                     false,
                     R.drawable.belgee_menu_youtube
                 )
+        musicTile = tile("Яндекс Музыка", true, 0)
         autoTile = tile(
                     "Android Auto",
                     true,
@@ -161,53 +254,40 @@ internal class CarLauncherView(
             gravity = Gravity.CENTER
         }
 
-        val clock = android.widget.TextClock(context).apply {
-            format12Hour = "HH:mm"
-            format24Hour = "HH:mm"
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setSingleLine(true)
-        }
-
-        val separator = View(context).apply {
-            setBackgroundColor(0xFF00E85B.toInt())
-        }
-
-        val date = android.widget.TextClock(context).apply {
-            format12Hour = "EEEE · dd MMMM yyyy"
-            format24Hour = "EEEE · dd MMMM yyyy"
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setSingleLine(true)
-        }
-
-        // BELGEE_CLOCKS_V1 — one renderer, original row remains the scale/position target.
         val carClock = CarClockView(context).apply {
             clockStyle = CarClockStyle.fromId(appearancePrefs.getString("clockStyleId", null))
-            showDate = appearancePrefs.getBoolean("showClockDate", true)
-            showFrame = appearancePrefs.getBoolean("showClockFrame", true)
             customColor = appearancePrefs.getInt("clockCustomColor", 0)
         }
         clockRow.addView(carClock, LinearLayout.LayoutParams(-1, -1))
 
         menu.addView(clockRow, LayoutParams(0, 0))
+        val dateTile = CarClockView(context).apply {
+            dateOnly = true
+            clockStyle = carClock.clockStyle
+            customColor = carClock.customColor
+        }
+        menu.addView(dateTile, LayoutParams(0, 0))
 
         fun layoutClockRow(w: Int, h: Int) {
             if (w <= 0 || h <= 0) return
             val analog = carClock.clockStyle.isAnalog
-            val rowHeight = if (analog) 0.27f else 0.17f
-            val top = if (analog) 0.703f else 0.753f
-            clockRow.layoutParams = LayoutParams(
-                (w * 0.54f).toInt(),
-                (h * rowHeight).toInt(),
-                Gravity.TOP or Gravity.LEFT
-            ).apply {
-                leftMargin = (w * 0.23f).toInt()
-                topMargin = (h * top).toInt()
+            val classic = carClock.clockStyle == CarClockStyle.CLASSIC
+            val ch = (h * if (analog) .27f else .17f).toInt().coerceAtLeast(1)
+            val cw = if (analog) ch else (ch * 2.24f).toInt()
+            val dh = (h * if (classic) .096f else .12f).toInt().coerceAtLeast(1)
+            val dw = (w * if (classic) .30f else .18f).toInt()
+            val beside = !appearancePrefs.contains("clockPositionX") &&
+                appearancePrefs.getInt("widget_volume_style",-1) < 0
+            val space = maxOf((h*.10f).toInt(), (cw+dw)/10+8)
+            val centerY = (h*.838f).toInt()
+            val left = if (beside) (w-cw-dw-space)/2 else (w*.36f-cw/2f).toInt()
+            clockRow.layoutParams = LayoutParams(cw,ch,Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = left
+                topMargin = centerY-ch/2
+            }
+            dateTile.layoutParams = LayoutParams(dw,dh,Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = if (beside) left+cw+space else (w-dw)/2
+                topMargin = if (beside) centerY-dh/2 else (h*.235f).toInt()
             }
         }
 
@@ -227,29 +307,7 @@ internal class CarLauncherView(
                     topMargin = (h * 8f / 720f).toInt()
                 }
 
-                clockFrame.layoutParams = LayoutParams(
-                    (h * 1060f / 720f).toInt(),
-                    (h * 180f / 720f).toInt(),
-                    Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                ).apply {
-                    topMargin = (h * 510f / 720f).toInt()
-                }
-                layoutClockRow(w, h)
-
-                clock.setTextSize(
-                    android.util.TypedValue.COMPLEX_UNIT_PX,
-                    h * 0.12f
-                )
-
-                date.setTextSize(
-                    android.util.TypedValue.COMPLEX_UNIT_PX,
-                    h * 0.047f
-                )
-
-                separator.layoutParams =
-                    LinearLayout.LayoutParams(
-                        dp(2), (h * 0.10f).toInt()
-                    )
+                layoutClockRow(w,h)
             }
         }
 
@@ -271,20 +329,10 @@ internal class CarLauncherView(
                 0xFF00C853.toInt()
             )
 
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dp(16), dp(8), dp(8), dp(8))
         }
 
-        val settingsTitle = label(
-            "Настройки меню",
-            18f,
-            Color.WHITE,
-            true
-        )
-        settingsTitle.visibility = View.INVISIBLE
-        val settingsHeader = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val previewInset = dp(8)
         val settingsBody = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -294,14 +342,19 @@ internal class CarLauncherView(
         val sidebar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
+        }
+        val sidebarScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(sidebar, FrameLayout.LayoutParams(-1, -2))
+        }
+        val sidebarPanel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             background = rounded(0xFF1C252D.toInt(), 12)
             setPadding(dp(5), dp(5), dp(5), dp(5))
+            addView(sidebarScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-
-        settingsBody.addView(
-            sidebar,
-            LinearLayout.LayoutParams(0, -1, 0.28f)
-        )
+        settingsBody.addView(sidebarPanel, LinearLayout.LayoutParams(0, -1, 0.28f))
 
 // Правая часть с прокруткой
         val rightPanel = LinearLayout(context).apply {
@@ -315,7 +368,7 @@ internal class CarLauncherView(
 
         val clockPreviewHost = FrameLayout(context).apply {
             visibility = View.GONE
-            setPadding(dp(12), 0, dp(4), 0)
+            setPadding(dp(12), 0, 0, 0)
         }
 
         rightPanel.addView(
@@ -324,7 +377,7 @@ internal class CarLauncherView(
         )
         val wallpaperPreviewHost = FrameLayout(context).apply {
             visibility = View.GONE
-            setPadding(dp(12), 0, dp(4), 0)
+            setPadding(dp(12), 0, 0, 0)
         }
 
         rightPanel.addView(
@@ -335,7 +388,7 @@ internal class CarLauncherView(
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = true
-            setPadding(dp(12), dp(4), dp(4), dp(4))
+            setPadding(dp(12), dp(4), 0, dp(4))
         }
 
         rightPanel.addView(
@@ -381,12 +434,14 @@ internal class CarLauncherView(
         val iconsPage = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
+        val widgetsPage = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val generalPage = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         val pages = listOf(
             settingsContent,
             clockPage,
             iconsPage,
+            widgetsPage,
             generalPage
         )
         val clockPreview = object : View(context) {
@@ -394,9 +449,8 @@ internal class CarLauncherView(
             private val previewLayers = listOf(
                 artwork, dashboardLayer,
                 menuLogo,
-                clockFrame,
                 hitLayout,
-                clockRow
+                clockRow, dateTile
             )
 
             override fun onDraw(canvas: android.graphics.Canvas) {
@@ -465,236 +519,87 @@ internal class CarLauncherView(
             }
         )
 
-        val clockPreviewClose = TextView(context).apply {
-            text = "×"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 26f
-            background = rounded(0xFF29343D.toInt(), 20)
-            contentDescription = "Закрыть настройки"
+        val clockControls = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        clockPreviewHost.addView(clockControls,
+            FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+        val clockSizes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        clockPage.addView(clockSizes, LinearLayout.LayoutParams(-1, -2))
 
-            setOnClickListener {
-                hideSettingsWithMotion()
-            }
+        // Before separate scaling, the date used the clock's saved zoom.
+        if (!appearancePrefs.contains("dateSize")) {
+            val previous = appearancePrefs.getInt("clockSize", 100).coerceIn(50, 120)
+            appearancePrefs.edit().putInt("dateSize", previous).apply()
         }
 
-        clockPreviewHost.addView(
-            clockPreviewClose,
-            FrameLayout.LayoutParams(
-                dp(36),
-                dp(36),
-                Gravity.TOP or Gravity.RIGHT
-            )
-        )
         fun updateClockVisibility() {
-            val showClock = appearancePrefs
-                .getBoolean("showClock", true)
-
-            val showFrame = appearancePrefs
-                .getBoolean("showClockFrame", true)
-
-            clockRow.visibility =
-                if (showClock) View.VISIBLE else View.GONE
-
-            clockFrame.visibility =
-                if (showClock && showFrame)
-                    View.VISIBLE
-                else
-                    View.GONE
-
-            // Analog styles have a circular frame drawn inside the dial.
-            carClock.showFrame = appearancePrefs.getBoolean("showClockFrame", true)
-            carClock.showDate = appearancePrefs.getBoolean("showClockDate", true)
-            if (carClock.clockStyle.isAnalog) clockFrame.visibility = View.GONE
-            clockDragController?.refresh(); clockPreview.invalidate()
+            clockDragController?.refresh()
+            clockPreview.invalidate()
         }
 
-        fun addVisibilitySwitch(
-            title: String,
-            key: String,
-            target: View
-        ) {
-            val saved = appearancePrefs.getBoolean(key, true)
-
-            target.visibility =
-                if (saved) View.VISIBLE else View.GONE
-
-            val toggle = android.widget.Switch(carSettingsContext).apply {
+        fun addClockControl(title: String, sizeTitle: String, visibilityKey: String,
+                            sizeKey: String, target: View) {
+            val saved = appearancePrefs.getInt(sizeKey, 100).coerceIn(50, 150)
+            val group = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            clockSizes.addView(group, LinearLayout.LayoutParams(0, -2, 1f))
+            val caption = label("", 12f, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
+            }
+            group.addView(caption, LinearLayout.LayoutParams(-1, dp(21)))
+            fun setSize(percent: Int) {
+                val factor = percent / 100f
+                target.scaleX = factor
+                target.scaleY = factor
+                caption.text = "$sizeTitle: $percent%"
+                updateClockVisibility()
+            }
+            val slider = SeekBar(carSettingsContext).apply {
+                max = 100
+                progress = saved - 50
+                contentDescription = sizeTitle
+                progressTintList = android.content.res.ColorStateList.valueOf(0xFF00C853.toInt())
+                thumbTintList = progressTintList
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                        setSize(50 + value)
+                        if (fromUser) appearancePrefs.edit().putInt(sizeKey, 50 + value).apply()
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                })
+            }
+            group.addView(slider, LinearLayout.LayoutParams(-1, dp(32)))
+            fun showPart(enabled: Boolean) {
+                val state = if (enabled) View.VISIBLE else View.GONE
+                target.visibility = state
+                group.visibility = state
+                updateClockVisibility()
+            }
+            val control = android.widget.Switch(carSettingsContext).apply {
                 text = title
                 textSize = 14f
                 setTextColor(Color.WHITE)
-
-                isChecked = saved
-
-                thumbTintList =
-                    android.content.res.ColorStateList.valueOf(
-                        0xFF00C853.toInt()
-                    )
-
+                setPadding(dp(6), 0, dp(4), 0)
+                maxLines = 2
+                isChecked = appearancePrefs.getBoolean(visibilityKey, true)
                 setOnCheckedChangeListener { _, checked ->
-
-                    appearancePrefs.edit()
-                        .putBoolean(key, checked)
-                        .apply()
-
-                    target.visibility =
-                        if (checked) View.VISIBLE else View.GONE
-
-                    updateClockVisibility()
-                    clockPreview.invalidate()
+                    appearancePrefs.edit().putBoolean(visibilityKey, checked).apply()
+                    showPart(checked)
                 }
             }
-
-            clockPage.addView(
-                toggle,
-                LinearLayout.LayoutParams(-1, dp(36))
-            )
+            clockControls.addView(control, LinearLayout.LayoutParams(-1, 0, 1f))
+            setSize(saved)
+            showPart(control.isChecked)
         }
-
-        addVisibilitySwitch(
-            "Показывать часы",
-            "showClock",
-            clockRow
-        )
-        // BELGEE_CLOCK_COLOR_V2 — дата рядом с основным переключателем часов.
-        val clockDateSwitch = android.widget.Switch(carSettingsContext).apply {
-            text = "Показывать дату"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            thumbTintList = android.content.res.ColorStateList(
-                arrayOf(
-                    intArrayOf(android.R.attr.state_checked),
-                    intArrayOf(-android.R.attr.state_checked)
-                ),
-                intArrayOf(
-                    0xFF3DDC97.toInt(),
-                    0xFFFFB020.toInt()
-                )
-            )
-            isChecked = appearancePrefs.getBoolean("showClockDate", true)
-            setOnCheckedChangeListener { _, checked ->
-                appearancePrefs.edit().putBoolean("showClockDate", checked).apply()
-                updateClockVisibility()
-                clockPreview.invalidate()
-            }
-        }
-        clockPage.addView(clockDateSwitch, LinearLayout.LayoutParams(-1, dp(36)))
-
-        addVisibilitySwitch(
-            "Показывать рамку часов",
-            "showClockFrame",
-            clockFrame
-        )
-
-        addVisibilitySwitch(
-            "Показывать логотип AA-FreeTUGA",
-            "showMenuLogo",
-            menuLogo
-        )
-
-        updateClockVisibility()
-
-        fun addSizeSlider(
-            title: String,
-            key: String,
-            minSize: Int,
-            maxSize: Int,
-            targets: List<View>
-        ) {
-            val savedSize = appearancePrefs
-                .getInt(key, 100)
-                .coerceIn(minSize, maxSize)
-
-            val sizeLabel = label(
-                "$title: $savedSize%",
-                14f,
-                Color.WHITE
-            ).apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
-            }
-
-            clockPage.addView(
-                sizeLabel,
-                LinearLayout.LayoutParams(-1, dp(28))
-            )
-
-            fun applySize(value: Int) {
-                val scale = value / 100f
-
-                targets.forEach { target ->
-                    target.scaleX = scale
-                    target.scaleY = scale
-                }
-
-                sizeLabel.text = "$title: $value%"
-                clockDragController?.refresh(); clockPreview.invalidate()
-            }
-
-            val sizeSlider = SeekBar(carSettingsContext).apply {
-                max = (maxSize - minSize) / 5
-                progress = (savedSize - minSize) / 5
-
-                progressTintList =
-                    android.content.res.ColorStateList.valueOf(
-                        0xFF00C853.toInt()
-                    )
-
-                thumbTintList = progressTintList
-
-                setOnSeekBarChangeListener(
-                    object : SeekBar.OnSeekBarChangeListener {
-
-                        override fun onProgressChanged(
-                            seekBar: SeekBar?,
-                            progress: Int,
-                            fromUser: Boolean
-                        ) {
-                            applySize(minSize + progress * 5)
-                        }
-
-                        override fun onStartTrackingTouch(
-                            seekBar: SeekBar?
-                        ) = Unit
-
-                        override fun onStopTrackingTouch(
-                            seekBar: SeekBar?
-                        ) {
-                            appearancePrefs.edit()
-                                .putInt(
-                                    key,
-                                    minSize + progress * 5
-                                )
-                                .apply()
-                        }
-                    }
-                )
-            }
-
-            clockPage.addView(
-                sizeSlider,
-                LinearLayout.LayoutParams(-1, dp(40))
-            )
-
-            applySize(savedSize)
-        }
-
-        addSizeSlider(
-            "Размер часов",
-            "clockSize",
-            50,
-            120,
-            listOf(clockFrame, clockRow)
-        )
 
         menuLogo.pivotY = 0f
-
-        addSizeSlider(
-            "Размер логотипа",
-            "logoSize",
-            50,
-            110,
-            listOf(menuLogo)
-        )
+        addClockControl("Показать часы", "Размер часов", "showClock", "clockSize", clockRow)
+        addClockControl("Показать дату", "Размер даты", "showClockDate", "dateSize", dateTile)
+        addClockControl("Показать логотип", "Размер логотипа", "showMenuLogo", "logoSize", menuLogo)
 
         val clockStylePicker = CarClockStylePicker(
             carSettingsContext,
@@ -703,6 +608,7 @@ internal class CarLauncherView(
             onStyle = { style ->
                 appearancePrefs.edit().putString("clockStyleId", style.id).apply()
                 carClock.clockStyle = style
+                dateTile.clockStyle = style
                 layoutClockRow(menu.width, menu.height)
                 updateClockVisibility()
                 clockPreview.postInvalidate()
@@ -710,13 +616,14 @@ internal class CarLauncherView(
             onColor = { color ->
                 appearancePrefs.edit().putInt("clockCustomColor", color).apply()
                 carClock.customColor = color
+                dateTile.customColor = color
                 clockPreview.invalidate()
             }
         )
         clockPage.addView(clockStylePicker, LinearLayout.LayoutParams(-1, -2))
         val iconsController = CarIconController(
             hitLayout, appearancePrefs,
-            listOf(browserTile, youtubeTile, autoTile, settingsTile),
+            listOf(browserTile, youtubeTile, autoTile, settingsTile, musicTile),
             canEdit = {
                 available && open && webPanel == null &&
                     settingsPanel.visibility != View.VISIBLE && parkedVerified()
@@ -725,18 +632,76 @@ internal class CarLauncherView(
             onChanged = { clockPreview.invalidate() }
         )
         iconController = iconsController
-        iconsPage.addView(CarIconSettings(carSettingsContext, iconsController), LinearLayout.LayoutParams(-1, -2))
+        val namesControl = android.widget.Switch(carSettingsContext).apply {
+            text = "Показать названия"
+            setTextColor(Color.WHITE)
+            isChecked = iconsController.showNames
+            setOnCheckedChangeListener { _, checked ->
+                iconsController.setShowNames(checked)
+                clockPreview.invalidate()
+            }
+        }
+        clockControls.addView(namesControl, 2, LinearLayout.LayoutParams(-1, 0, 1f))
+        for (i in 0 until clockControls.childCount) {
+            val control = clockControls.getChildAt(i) as android.widget.Switch
+            control.textSize = 12f
+            control.includeFontPadding = false
+            control.maxLines = 2
+            control.minimumHeight = 0
+            control.setPadding(dp(3), 0, dp(3), 0)
+            control.switchPadding = dp(3)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                control.setAutoSizeTextTypeUniformWithConfiguration(
+                    8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
+        }
+        val iconSettings = CarIconSettings(carSettingsContext, iconsController)
+        clockPreviewHost.addView(iconSettings.sideGrid,
+            FrameLayout.LayoutParams(1,1, Gravity.TOP or Gravity.LEFT))
+        iconsPage.addView(iconSettings, LinearLayout.LayoutParams(-1, -2))
         val widgets = CarDashboardWidgets(
             menu, dashboardLayer, appearancePrefs,
             canEdit = {
-                available && open && webPanel == null &&
+                available && open && (webPanel == null || (webPanel === musicPanel && !musicExpanded)) &&
                     settingsPanel.visibility != View.VISIBLE && parkedVerified()
             },
-            onChanged = { clockPreview.invalidate() }
+            onChanged = { clockPreview.invalidate() },
+            onMusicTap = { if (useAutoPlayer) showFtPlayer(true) else openMusic(fromWidget = true) },
+            onMusicCommand = { command ->
+                if (useAutoPlayer) ftCommand(command)
+                else if (available && parkedVerified()) {
+                    val panel = musicPanel
+                    if (panel == null) openMusic(fromWidget = true)
+                    else panel.controlMusic(command.name) { result ->
+                        if (result != "true") android.widget.Toast.makeText(context,
+                            "Команда недоступна в веб-плеере", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         )
         dashboardWidgets = widgets
-        generalPage.addView(widgets.settingsView(carSettingsContext), 0, LinearLayout.LayoutParams(-1, -2))
-        val allMenuSwitches = mutableListOf<android.widget.Switch>()
+        val widgetSettings = widgets.settingsView(carSettingsContext)
+        clockPreviewHost.addView(widgetSettings.levelControls,
+            FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+        widgetsPage.addView(widgetSettings, 0, LinearLayout.LayoutParams(-1, -2))
+        val autoMusicSwitch = android.widget.Switch(carSettingsContext).apply {
+            text = "Музыка из Android Auto"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isChecked = useAutoPlayer
+            setOnCheckedChangeListener { _, enabled ->
+                useAutoPlayer = enabled
+                appearancePrefs.edit().putBoolean("ft_auto_player_v1", enabled).apply()
+                if (musicPanel != null) closeWeb()
+                hideFtPlayer()
+                widgets.setMusic(null)
+                this@CarLauncherView.removeCallbacks(ftClock)
+                if (enabled) this@CarLauncherView.post(ftClock)
+            }
+        }
+        generalPage.addView(autoMusicSwitch, 0, LinearLayout.LayoutParams(-1, -2))
+        val allMenuSwitches = mutableListOf<android.widget.Switch>(autoMusicSwitch)
 
         fun collectMenuSwitches(view: View) {
             if (view is android.widget.Switch) {
@@ -750,8 +715,10 @@ internal class CarLauncherView(
             }
         }
 
+        collectMenuSwitches(clockControls)
         collectMenuSwitches(clockPage)
         collectMenuSwitches(iconsPage)
+        collectMenuSwitches(widgetsPage)
 
         val menuSwitchColors = android.content.res.ColorStateList(
             arrayOf(
@@ -818,7 +785,7 @@ internal class CarLauncherView(
             }
         }
         clockDragController = CarClockDragController(
-            menu, appearancePrefs, clockRow, clockFrame, carClock, menuLogo,
+            menu, appearancePrefs, clockRow, dateTile, menuLogo,
             canEdit = {
                 available && open && webPanel == null &&
                     settingsPanel.visibility != View.VISIBLE && parkedVerified()
@@ -828,6 +795,26 @@ internal class CarLauncherView(
         )
 
 
+
+        val editor = FtDeskEditor(
+            menu, appearancePrefs, widgets.movableTiles(), clockRow, dateTile, iconsController,
+            allowed = {
+                available && open && settingsPanel.visibility != View.VISIBLE && parkedVerified() &&
+                    (webPanel == null || (webPanel === musicPanel && !musicExpanded))
+            },
+            activate = {
+                pressedTarget = null
+                widgets.cancel()
+                clockDragController?.cancel()
+            },
+            changed = { clockPreview.invalidate() }
+        )
+        deskEditor = editor
+        iconsController.blockedAreas = { editor.obstacles() }
+        iconsController.onGridChanged = { editor.refresh() }
+        clockDragController?.deskActive = { editor.editing }
+        clockDragController?.onRestored = { editor.refresh() }
+        widgets.onTilesPlaced = { editor.refresh() }
 
         pages.forEach { page ->
             pagesContainer.addView(
@@ -841,13 +828,15 @@ internal class CarLauncherView(
             "Оформление",
             "Часы",
             "Иконки",
-            "Общие"
+            "Виджеты",
+            "Общее"
         )
 
         val sectionButtons = sectionNames.map { name ->
             label(name, 14f, Color.WHITE).apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
-                setPadding(dp(10), 0, dp(4), 0)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), 0, dp(8), 0)
+                maxLines = 2
 
                 sidebar.addView(
                     this,
@@ -858,27 +847,25 @@ internal class CarLauncherView(
             }
         }
 
+        val navSkins = sectionButtons.map {
+            FtMenuGlass.glass(false, { dp(it) }, true) to FtMenuGlass.glass(true, { dp(it) }, true)
+        }
+        val navPulses = sectionButtons.map { FtMenuGlass.pulse(it) }
         fun selectSection(index: Int) {
+            if (index != 0) resetWallpaperControls?.invoke()
 
             val isClockSection = index == 1
+            clockControls.visibility = if (isClockSection) View.VISIBLE else View.GONE
             val isWallpaperSection = index == 0
             val isIconsSection = index == 2
-            val isGeneralSection = index == 3
-            val hasFixedPreview =
-                isClockSection || isWallpaperSection || isIconsSection || isGeneralSection
-
-            settingsHeader.visibility =
-                if (hasFixedPreview) View.GONE else View.VISIBLE
-
-            settingsCard.setPadding(
-                dp(16),
-                dp(6),
-                dp(16),
-                dp(8)
-            )
+            iconSettings.sideGrid.visibility = if (isIconsSection) View.VISIBLE else View.GONE
+            val isWidgetsSection = index == 3
+            widgetSettings.levelControls.visibility = if (isWidgetsSection) View.VISIBLE else View.GONE
+            val isGeneralSection = index == 4
+            settingsCard.setPadding(dp(16), previewInset, previewInset, dp(8))
 
             clockPreviewHost.visibility =
-                if (isClockSection || isIconsSection || isGeneralSection) View.VISIBLE else View.GONE
+                if (isClockSection || isIconsSection || isWidgetsSection || isGeneralSection) View.VISIBLE else View.GONE
 
             wallpaperPreviewHost.visibility =
                 if (isWallpaperSection) View.VISIBLE else View.GONE
@@ -891,16 +878,13 @@ internal class CarLauncherView(
             }
 
             sectionButtons.forEachIndexed { i, button ->
-                button.background = rounded(
-                    if (i == index) 0xFF087B46.toInt()
-                    else Color.TRANSPARENT,
-                    8
-                )
-
-                button.typeface = if (i == index)
-                    Typeface.DEFAULT_BOLD
-                else
-                    Typeface.DEFAULT
+                navPulses[i].cancel()
+                button.scaleX = 1f
+                button.scaleY = 1f
+                button.isSelected = i == index
+                button.background = if (i == index) navSkins[i].second else navSkins[i].first
+                button.setTextColor(if (i == index) 0xFF322000.toInt() else Color.WHITE)
+                button.typeface = if (i == index) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
 
             scroll.scrollTo(0, 0)
@@ -909,6 +893,7 @@ internal class CarLauncherView(
         sectionButtons.forEachIndexed { index, button ->
             button.setOnClickListener {
                 selectSection(index)
+                navPulses[index].start()
             }
         }
 
@@ -927,7 +912,7 @@ internal class CarLauncherView(
 
 // Закреплённая картинка над прокручиваемыми настройками
         val wallpaperPreview = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.FIT_XY
         }
 
         wallpaperPreviewHost.addView(
@@ -937,68 +922,57 @@ internal class CarLauncherView(
             }
         )
 
-        val wallpaperPreviewClose = TextView(context).apply {
-            text = "×"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 26f
-            background = rounded(0xFF29343D.toInt(), 20)
-            contentDescription = "Закрыть настройки"
-            setOnClickListener {
-                hideSettingsWithMotion()
-            }
-        }
-
-        wallpaperPreviewHost.addView(
-            wallpaperPreviewClose,
-            FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.RIGHT)
-        )
-
-// Кнопки выбора обоев — первые в прокручиваемой области
+// Панель выбора обоев слева от предпросмотра
         val wallpaperButtons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
         }
 
-        val chooseWallpaper = label("Выбрать своё фото", 14f, Color.WHITE, true).apply {
-            background = rounded(0xFF087B46.toInt(), 10)
-            setOnClickListener {
-                if (parkedVerified()) {
-                    try {
-                        CarWallpaperGallery.show(settingsPanel, settingsCard) {
-                        open && available && settingsPanel.visibility == View.VISIBLE && parkedVerified()
-                    }
-                    } catch (_: Exception) {
-                        android.widget.Toast.makeText(
-                            context, "Не удалось открыть галерею",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
+        val chooseWallpaper = label("Выбрать свою картинку", 13f, Color.WHITE, true)
+        val resetWallpaper = label("Выбрать стандартные обои", 13f, Color.WHITE, true)
+        val ftWallpapers = FtWallpapers(appearancePrefs, atlasMenu) {
+            open && available && settingsPanel.visibility == View.VISIBLE && parkedVerified()
+        }
+
+        wallpaperPreviewHost.addView(wallpaperButtons,
+            FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT))
+        for (button in listOf(resetWallpaper, chooseWallpaper)) {
+            button.maxLines = 2
+            button.setPadding(dp(10), 0, dp(10), 0)
+            wallpaperButtons.addView(button, LinearLayout.LayoutParams(-1, 0, 1.15f).apply {
+                bottomMargin = dp(4)
+            })
+        }
+        fun themeSwitch(title: String) = android.widget.Switch(carSettingsContext).apply {
+            text = title
+            textSize = 14f
+            thumbTintList = menuSwitchColors
+            setPadding(dp(6), 0, dp(4), 0)
+        }
+        val daySwitch = themeSwitch("День")
+        val nightSwitch = themeSwitch("Ночь")
+        wallpaperButtons.addView(daySwitch, LinearLayout.LayoutParams(-1, 0, 1f))
+        wallpaperButtons.addView(nightSwitch, LinearLayout.LayoutParams(-1, 0, 1f))
+        val adjustments = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        val wallpaperChoices = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        settingsContent.addView(wallpaperChoices, LinearLayout.LayoutParams(-1, -2))
+        resetWallpaperControls = ftWallpapers.attach(
+            wallpaperChoices, adjustments, resetWallpaper, chooseWallpaper,
+            daySwitch, nightSwitch, { dp(it) }, { scroll.scrollTo(0, 0) }
+        ) {
+            try {
+                CarWallpaperGallery.show(settingsPanel, settingsCard) {
+                    open && available && settingsPanel.visibility == View.VISIBLE && parkedVerified()
                 }
+                settingsPanel.getChildAt(settingsPanel.childCount - 1) as? CarWallpaperGallery
+            } catch (_: Exception) {
+                CarWallpaperGallery.dismiss(settingsPanel)
+                android.widget.Toast.makeText(context, "Не удалось открыть галерею",
+                    android.widget.Toast.LENGTH_SHORT).show()
+                null
             }
         }
+        settingsContent.addView(adjustments, LinearLayout.LayoutParams(-1, -2))
 
-        val resetWallpaper = label("Стандартные обои", 14f, Color.WHITE).apply {
-            background = rounded(0xFF29343D.toInt(), 10)
-            setOnClickListener { WallpaperPickerActivity.reset(context) }
-        }
-
-        wallpaperButtons.addView(
-            chooseWallpaper,
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(4) }
-        )
-        wallpaperButtons.addView(
-            resetWallpaper,
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { leftMargin = dp(4) }
-        )
-        settingsContent.addView(
-            wallpaperButtons,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(8)
-            }
-        )
-
-        // Затемнение и размытие: одинаковый компактный вид ползунков
         fun addWallpaperSlider(
             title: String,
             key: String,
@@ -1006,12 +980,17 @@ internal class CarLauncherView(
             initial: Int,
             onValue: (Int) -> Unit
         ) {
-            val valueLabel = label("$title: $initial%", 14f, Color.WHITE).apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            val group = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            adjustments.addView(group, LinearLayout.LayoutParams(0, -2, 1f))
+            val valueLabel = label("$title: $initial%", 12f, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
             }
-            settingsContent.addView(valueLabel, LinearLayout.LayoutParams(-1, dp(28)))
+            group.addView(valueLabel, LinearLayout.LayoutParams(-1, dp(21)))
 
             val slider = SeekBar(carSettingsContext).apply {
+                contentDescription = title
                 max = maximum
                 progress = initial
                 progressTintList = android.content.res.ColorStateList.valueOf(0xFF00C853.toInt())
@@ -1028,7 +1007,7 @@ internal class CarLauncherView(
                     override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
                 })
             }
-            settingsContent.addView(slider, LinearLayout.LayoutParams(-1, dp(40)))
+            group.addView(slider, LinearLayout.LayoutParams(-1, dp(32)))
             onValue(initial)
         }
 
@@ -1060,6 +1039,7 @@ internal class CarLauncherView(
                 R.drawable.belgee_menu_wallpaper_clean
 
             val original = customBitmap
+                ?: ftWallpapers.load(resources)
                 ?: android.graphics.BitmapFactory.decodeResource(resources, standardWallpaper)
                 ?: return
 
@@ -1068,8 +1048,14 @@ internal class CarLauncherView(
             applyDim(appearancePrefs.getInt("wallpaperDim", 0).coerceIn(0, 70))
         }
 
+        val refreshFtWallpaper = Runnable { refreshWallpaper() }
         val wallpaperListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == WallpaperPickerActivity.KEY) refreshWallpaper()
+            if (key == WallpaperPickerActivity.KEY ||
+                ((key == FtWallpapers.MODE || key == FtWallpapers.SCENE) &&
+                    appearancePrefs.getLong(WallpaperPickerActivity.KEY, 0L) == 0L)) {
+                removeCallbacks(refreshFtWallpaper)
+                post(refreshFtWallpaper)
+            }
         }
 
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -1078,6 +1064,8 @@ internal class CarLauncherView(
                 refreshWallpaper()
             }
             override fun onViewDetachedFromWindow(v: View) {
+                resetWallpaperControls?.invoke()
+                removeCallbacks(refreshFtWallpaper)
                 appearancePrefs.unregisterOnSharedPreferenceChangeListener(wallpaperListener)
             }
         })
@@ -1085,36 +1073,21 @@ internal class CarLauncherView(
         refreshWallpaper()
         applyDim(savedDim)
 
-        settingsTitle.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
-
-        settingsHeader.addView(
-            settingsTitle,
-            LinearLayout.LayoutParams(0, -1, 1f)
-        )
-
         settingsClose.apply {
             text = "×"
+            contentDescription = "Закрыть настройки"
             gravity = Gravity.CENTER
+            includeFontPadding = false
             setTextColor(Color.WHITE)
             textSize = 26f
-            background = rounded(0xFF29343D.toInt(), 20)
-            contentDescription = "Закрыть настройки"
-
-            setOnClickListener {
-                hideSettingsWithMotion()
-            }
+            background = FtMenuGlass.glass(false, { dp(it) }, true)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { hideSettingsWithMotion() }
         }
-
-        settingsHeader.addView(
-            settingsClose,
-            LinearLayout.LayoutParams(dp(36), dp(36))
-        )
-
-        settingsCard.addView(
-            settingsHeader,
-            0,
-            LinearLayout.LayoutParams(-1, dp(36))
-        )
+        // Only the section buttons scroll. Keep Close at the bottom of the column.
+        sidebarPanel.addView(settingsClose, LinearLayout.LayoutParams(-1, dp(40)).apply {
+            topMargin = dp(4)
+        })
 
         settingsPanel.addView(
             settingsCard,
@@ -1128,25 +1101,77 @@ internal class CarLauncherView(
             val h = b - t
 
             if (w > 0 && h > 0) {
-                settingsCard.layoutParams = LayoutParams(
-                    (w * 0.85f).toInt(),
-                    h,
-                    Gravity.CENTER
-                )
+                val cardWidth = (w * .85f).toInt()
+                settingsCard.layoutParams = LayoutParams(cardWidth, h, Gravity.CENTER)
             }
         }
 
         menu.addView(settingsPanel, LayoutParams(-1, -1))
         CarSettingsSizing.apply(
-            settingsCard, sidebar, rightPanel, clockPreview, wallpaperPreview,
+            settingsCard, sidebarPanel, rightPanel, clockPreview, wallpaperPreview,
             carSettingsContext, phonePreview
         )
+        // Apply after the car-specific text and preview scaling.
+        (sidebarPanel.layoutParams as LinearLayout.LayoutParams).weight = .205f
+        (rightPanel.layoutParams as LinearLayout.LayoutParams).weight = .795f
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            for (row in listOf(clockSizes, adjustments)) {
+                for (idx in 0 until row.childCount) {
+                    val cell = row.getChildAt(idx) as LinearLayout
+                    val caption = cell.getChildAt(0) as TextView
+                    val upper = caption.textSize.toInt().coerceAtLeast(2)
+                    caption.setAutoSizeTextTypeUniformWithConfiguration(
+                        (upper * .62f).toInt().coerceAtLeast(1), upper, 1,
+                        android.util.TypedValue.COMPLEX_UNIT_PX)
+                }
+            }
+            for (title in sectionButtons + listOf(resetWallpaper, chooseWallpaper)) {
+                val upper = title.textSize.toInt().coerceAtLeast(2)
+                title.setAutoSizeTextTypeUniformWithConfiguration(
+                    (upper * .68f).toInt().coerceAtLeast(1), upper, 1,
+                    android.util.TypedValue.COMPLEX_UNIT_PX)
+            }
+        }
+        val baseHeight = wallpaperPreview.layoutParams.height
+        fun alignSettingsPreview() {
+            val availableWidth = rightPanel.width - wallpaperPreviewHost.paddingLeft -
+                wallpaperPreviewHost.paddingRight
+            val gutter = dp(8)
+            if (availableWidth <= gutter + 2 || menu.height <= 0 || menu.width <= 0) return
+            val usable = availableWidth - gutter
+            val aspect = menu.width.toFloat() / menu.height
+            val limit = (menu.height * .62f).toInt().coerceAtLeast(1)
+            val imageWidth = minOf((usable * .65f).toInt(), (limit * aspect).toInt()).coerceAtLeast(1)
+            val previewHeight = (imageWidth / aspect + .5f).toInt().coerceAtLeast(1)
+            val column = usable - imageWidth
+            val controlsHeight = maxOf(previewHeight, minOf(baseHeight, limit))
+            fun position(v: View, left: Int, w: Int, targetHeight: Int = previewHeight) {
+                val lp = v.layoutParams as FrameLayout.LayoutParams
+                if (lp.leftMargin == left && lp.width == w && lp.height == targetHeight) return
+                lp.leftMargin = left
+                lp.width = w
+                lp.height = targetHeight
+                lp.gravity = Gravity.TOP or Gravity.LEFT
+                v.layoutParams = lp
+            }
+            position(wallpaperButtons, 0, column, controlsHeight)
+            position(clockControls, 0, column)
+            position(iconSettings.sideGrid, 0, column)
+            position(widgetSettings.levelControls, 0, column)
+            position(wallpaperPreview, column + gutter, imageWidth)
+            position(clockPreview, column + gutter, imageWidth)
+            // The scroll area has the same side insets as the preview host.
+            wallpaperChoices.setPadding(column + gutter, 0, 0, 0)
+        }
+        rightPanel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSettingsPreview() }
+        menu.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSettingsPreview() }
+        settingsCard.requestLayout()
         settingsMotion = CarSettingsMotion(settingsPanel, settingsTile)
 
         addView(menu, LayoutParams(-1, -1))
 
         toggle.apply {
-            text = "BY"
+            text = dockLabel()
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -1157,6 +1182,8 @@ internal class CarLauncherView(
         addView(toggle, LayoutParams(dp(56), dp(48), Gravity.TOP or Gravity.RIGHT).apply {
             topMargin = dp(8); rightMargin = dp(8)
         })
+        ftPlayer.visibility = View.GONE
+        addView(ftPlayer, LayoutParams(-1, -1))
         setAvailable(false)
     }
 
@@ -1181,7 +1208,7 @@ internal class CarLauncherView(
         enabled: Boolean,
         imageRes: Int
     ) = ImageView(context).apply {
-        setImageResource(imageRes)
+        if (imageRes != 0) setImageResource(imageRes)
         scaleType = ImageView.ScaleType.FIT_CENTER
 
         contentDescription = if (enabled) name else
@@ -1221,29 +1248,40 @@ internal class CarLauncherView(
     }
 
     private fun showSettingsWithMotion() {
+        resetWallpaperControls?.invoke()
+        hideFtPlayer()
+        if (webPanel === musicPanel && musicPanel != null) minimizeMusic()
         val motion = settingsMotion
+        if (phonePreview) toggle.visibility = View.GONE
         if (motion != null) motion.open()
         else settingsPanel.visibility = View.VISIBLE
     }
 
     private fun hideSettingsWithMotion() {
+        resetWallpaperControls?.invoke()
         CarWallpaperGallery.dismiss(settingsPanel)
         val motion = settingsMotion
         if (motion == null) settingsPanel.visibility = View.GONE
         else if (!open || !available) motion.hideImmediately()
         else motion.close()
+        if (phonePreview && open && webPanel == null) toggle.visibility = View.VISIBLE
     }
 
     private fun setOpen(value: Boolean) {
         open = value && available
+        universalBackdrop?.visibility = if (open) View.VISIBLE else View.GONE
+        hideFtPlayer()
+        removeCallbacks(ftClock)
+        if (open && isAttachedToWindow) post(ftClock)
         if (!open) CarWallpaperGallery.dismiss(settingsPanel)
         if (!open) settingsMotion?.hideImmediately()
+        if (!open) deskEditor?.cancel() else deskEditor?.refresh()
         if (!open) clockDragController?.cancel() else clockDragController?.refresh()
         if (!open) iconController?.cancel() else iconController?.refresh()
         if (!open) dashboardWidgets?.stop() else menu.post { dashboardWidgets?.sync() }
         if (!open) hideSettingsWithMotion()
         menu.visibility = if (open) View.VISIBLE else View.GONE
-        toggle.visibility = if (webPanel == null && (!open || phonePreview)) View.VISIBLE else View.GONE
+        toggle.visibility = if (webPanel == null && (!open || (phonePreview && settingsPanel.visibility != View.VISIBLE))) View.VISIBLE else View.GONE
         updateToggleLayout()
         toggle.contentDescription = context.getString(if (open) R.string.ol_launcher_close else R.string.ol_launcher_open)
     }
@@ -1251,6 +1289,7 @@ internal class CarLauncherView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateToggleLayout()
+        updateMusicLayout()
     }
 
     private fun updateToggleLayout() {
@@ -1285,13 +1324,323 @@ internal class CarLauncherView(
         post(parkingWatchdog)
     }
 
+    private fun openMusic(fromWidget: Boolean) {
+        if (!available || !parkedVerified()) return
+        if (webPanel != null && webPanel !== musicPanel) closeWeb()
+        val panel=musicPanel ?: BrowserPanel(context, false, true,
+            Runnable { minimizeMusic() }, Runnable { toggleMusicSize() }).also {
+                musicPanel=it
+                val source=it
+                source.setWidthListener(Runnable {
+                    if(musicPanel===source && webPanel===source && !musicExpanded && !gripGesture && musicMotion==null && musicTransition==null && !waitingForSizeTap)
+                        updateMusicLayout(true)
+                })
+                addView(it, LayoutParams(0,-1,Gravity.RIGHT))
+                musicMetadata.start(it)
+            }
+        cancelSizeTap();resetMusicTransition()
+        stopGrip()
+        webPanel=panel
+        musicExpanded=true
+        musicFromWidget=fromWidget
+        panel.visibility=View.VISIBLE
+        panel.bringToFront()
+        updateMusicLayout()
+        setOpen(true)
+        runMusicTransition(panel, true)
+        removeCallbacks(parkingWatchdog)
+        post(parkingWatchdog)
+    }
+
+    private fun musicGap()=0
+    private fun smallMusicWidth()=musicPanel?.compactMusicWidth(width,musicGap())?:width/2
+    private var musicLeft=appearancePrefs.getBoolean("music_left_v3",false)
+    private var musicPosition=if(musicLeft)0f else 1f
+    private var sizeGrip=false
+    private var fromFull=false
+    private var musicMotion: android.animation.ValueAnimator?=null
+    private var gripGesture=false
+    private var gripReady=false
+    private var gripCancelled=false
+    private var gripX=0f
+    private var gripY=0f
+    private var gripStart=0f
+    private var gripDownTime=0L
+    private val holdGrip=Runnable {
+        if(gripGesture&&!gripCancelled&&(!musicExpanded||sizeGrip)&&musicPanel!=null){
+            if(!available||!parkedVerified()){closeWeb();return@Runnable}
+            if(musicExpanded){
+                fromFull=true
+                musicExpanded=false
+                gripStart=(width-smallMusicWidth()-musicGap()).toFloat()
+                updateMusicLayout(false)
+                musicPanel?.translationX=gripStart
+                musicPanel?.setDockLeft(false)
+            }
+            gripReady=true
+            musicPanel?.alpha=.85f
+        }
+    }
+
+    private var waitingForSizeTap=false
+    private var secondSizeTap=false
+    private var musicTransition:android.animation.ValueAnimator?=null
+    private val resizeOnce=Runnable {
+        waitingForSizeTap=false
+        if(webPanel===musicPanel && musicPanel!=null && !gripGesture && musicTransition==null)toggleMusicSize()
+    }
+
+    private fun cancelSizeTap(){
+        removeCallbacks(resizeOnce)
+        waitingForSizeTap=false
+        secondSizeTap=false
+    }
+
+    private fun resetMusicTransition(){
+        val old=musicTransition
+        musicTransition=null
+        old?.cancel()
+        if(old!=null)musicPanel?.let { panel ->
+            panel.scaleX=1f
+            panel.scaleY=1f
+            panel.alpha=1f
+            panel.translationY=0f
+        }
+        invalidate()
+    }
+
+    private var musicFromWidget = false
+
+    private fun musicSourceBounds(fromWidget: Boolean = musicFromWidget): android.graphics.RectF {
+        val widget = if (fromWidget) dashboardWidgets?.musicAnchor() else null
+        val source = widget?.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: musicTile
+        val frame = android.graphics.RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
+        var node: View? = source
+        while (node != null && node !== this) {
+            val child = node
+            val parent = child.parent as? View ?: break
+            child.matrix.mapRect(frame)
+            frame.offset((child.left - parent.scrollX).toFloat(), (child.top - parent.scrollY).toFloat())
+            node = parent
+        }
+        if (node !== this || frame.isEmpty || !source.isShown) {
+            frame.set(width*.45f,height*.85f,width*.55f,height*.95f)
+        }
+        return frame
+    }
+
+    private fun hideMusicAnimated(){
+        val panel=musicPanel?:return
+        if(webPanel!==panel||musicTransition!=null)return
+        if(!available||!parkedVerified()){closeWeb();return}
+        cancelSizeTap()
+        musicMotion?.cancel()
+        panel.minimizeMusic()
+        runMusicTransition(panel, false)
+    }
+
+    private fun runMusicTransition(panel: BrowserPanel, opening: Boolean) {
+        val bounds = musicSourceBounds()
+        val w = (if (opening) width else panel.width).coerceAtLeast(1)
+        val h = (if (opening) height else panel.height).coerceAtLeast(1)
+        val x = panel.translationX
+        val y = panel.translationY
+        val dx = bounds.centerX() - x - w * .5f
+        val dy = bounds.centerY() - y - h * .5f
+        val small = minOf(bounds.width()/w, bounds.height()/h).coerceIn(.02f, 1f)
+        val anim = android.animation.ValueAnimator.ofFloat(0f,1f)
+        musicTransition = anim
+        anim.duration = 300L
+        anim.interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        fun render(t: Float) {
+            panel.translationX = x + dx*t
+            panel.translationY = y + dy*t
+            panel.scaleX = 1f - (1f-small)*t
+            panel.scaleY = panel.scaleX
+            panel.alpha = 1f-t*t
+            invalidate()
+        }
+        render(if (opening) 1f else 0f)
+        anim.addUpdateListener { frame ->
+            val t = frame.animatedValue as Float
+            render(if (opening) 1f-t else t)
+        }
+        anim.addListener(object:android.animation.AnimatorListenerAdapter(){
+            override fun onAnimationEnd(animation:android.animation.Animator){
+                if(musicTransition!==animation)return
+                musicTransition=null
+                render(0f)
+                if(webPanel===panel) {
+                    if(opening) updateMusicLayout() else minimizeMusic()
+                }
+            }
+        })
+        anim.start()
+    }
+
+    private fun stopGrip(){
+        removeCallbacks(holdGrip)
+        musicPanel?.pressSizeKey(false)
+        sizeGrip=false
+        fromFull=false
+        musicPanel?.alpha=1f
+        gripReady=false
+        gripGesture=false
+        gripCancelled=false
+    }
+
+    private fun musicDrag(e:TouchPointers.Event):Boolean {
+        val panel=musicPanel?:return false
+        if(webPanel!==panel)return false
+        val point=e.pointers.firstOrNull()
+        if(e.action==MotionEvent.ACTION_DOWN){
+            stopGrip()
+            if(point!=null&&musicMotion==null&&panel.hitsSizeKey(point.x-panel.x,point.y-panel.y)){
+                gripGesture=true
+                secondSizeTap=waitingForSizeTap
+                removeCallbacks(resizeOnce)
+                waitingForSizeTap=false
+                sizeGrip=true
+                gripX=point.x;gripY=point.y;gripStart=panel.x
+                gripDownTime=SystemClock.uptimeMillis()
+                panel.pressSizeKey(true)
+                postDelayed(holdGrip,500L)
+                return true
+            }
+            cancelSizeTap()
+            return false
+        }
+        if(!gripGesture)return false
+        if(!parkedVerified()){closeWeb();return true}
+        if(e.action==MotionEvent.ACTION_CANCEL || e.action==MotionEvent.ACTION_POINTER_DOWN ||
+            e.action==MotionEvent.ACTION_POINTER_UP || point==null){
+            if(fromFull)musicExpanded=true
+            stopGrip();updateMusicLayout(true);return true
+        }
+        val dx=point.x-gripX
+        if(sizeGrip&&!gripReady&&e.action==MotionEvent.ACTION_UP){
+            val click=!gripCancelled&&SystemClock.uptimeMillis()-gripDownTime<500L&&
+                kotlin.math.hypot(dx,point.y-gripY)<=dp(14)
+            stopGrip()
+            val doubleClick=secondSizeTap
+            cancelSizeTap()
+            if(click&&doubleClick)hideMusicAnimated()
+            else if(click){
+                waitingForSizeTap=true
+                postDelayed(resizeOnce,280L)
+            }
+            return true
+        }
+        if(!gripReady && kotlin.math.hypot(dx,point.y-gripY)>dp(14)){
+            gripCancelled=true;removeCallbacks(holdGrip)
+        }
+        val edge=musicGap().toFloat()
+        val travel=(width-smallMusicWidth()-2*musicGap()).coerceAtLeast(1).toFloat()
+        if(gripReady){
+            panel.translationX=(gripStart+dx).coerceIn(edge,edge+travel)
+            panel.setDockLeft(panel.translationX<edge+travel/2f)
+            invalidate()
+        }
+        if(e.action==MotionEvent.ACTION_UP && gripReady){
+                musicLeft=panel.translationX<edge+travel/2f
+                musicPosition=if(musicLeft)0f else 1f
+                appearancePrefs.edit().putBoolean("music_left_v3",musicLeft)
+                    .putFloat("music_position_v11",musicPosition).apply()
+                stopGrip();updateMusicLayout(true)
+        }
+        return true
+    }
+
+    private fun updateMusicLayout(animate:Boolean=false) {
+        if(musicTransition!=null)return
+        val panel=musicPanel ?: return
+        musicMotion?.cancel();musicMotion=null
+        val gap=if(musicExpanded)0 else musicGap()
+        val targetWidth=(if(musicExpanded)width else smallMusicWidth()).coerceAtLeast(1)
+        val targetX=gap+(width-targetWidth-2*gap).coerceAtLeast(0)*musicPosition
+        val initialWidth=panel.width
+        val initialX=panel.x
+        val initialGap=panel.translationY.toInt()
+        fun place(w:Int,x:Float,inset:Int){
+            val lp=panel.layoutParams as LayoutParams
+            val gravity=Gravity.LEFT or Gravity.TOP
+            val h=(height-2*inset).coerceAtLeast(1)
+            if(lp.width!=w||lp.gravity!=gravity||lp.height!=h){
+                lp.width=w;lp.height=h;lp.gravity=gravity;panel.layoutParams=lp
+            }
+            panel.translationX=x
+            panel.translationY=inset.toFloat()
+            invalidate()
+        }
+        panel.setDockLeft(if(fromFull&&gripReady)false else musicLeft)
+        panel.setMusicExpanded(musicExpanded)
+        if(!animate||initialWidth<=0||(initialWidth==targetWidth&&initialX==targetX&&gap==initialGap)){
+            place(targetWidth,targetX,gap);return
+        }
+        val motion=android.animation.ValueAnimator.ofFloat(0f,1f)
+        musicMotion=motion
+        motion.duration=if(initialWidth==targetWidth)240L else 320L
+        motion.interpolator=android.view.animation.AccelerateDecelerateInterpolator()
+        motion.addUpdateListener{
+            val f=it.animatedValue as Float
+            place((initialWidth+(targetWidth-initialWidth)*f+.5f).toInt(),initialX+(targetX-initialX)*f,(initialGap+(gap-initialGap)*f+.5f).toInt())
+        }
+        motion.addListener(object:android.animation.AnimatorListenerAdapter(){
+            override fun onAnimationEnd(animation:android.animation.Animator){
+                if(musicMotion===animation){
+                    musicMotion=null
+                    if(!musicExpanded && musicPanel===panel && !gripGesture && smallMusicWidth()!=targetWidth)
+                        panel.post { if(musicPanel===panel&&!musicExpanded&&!gripGesture&&musicMotion==null)updateMusicLayout() }
+                }
+            }
+        })
+        motion.start()
+    }
+
+    private fun toggleMusicSize() {
+        if (webPanel !== musicPanel || musicPanel == null) return
+        if (!available || !parkedVerified()) { closeWeb(); return }
+        musicExpanded=!musicExpanded
+        setOpen(true)
+        updateMusicLayout(true)
+    }
+
+    private fun minimizeMusic() {
+        val panel=musicPanel ?: return
+        if (webPanel !== panel) return
+        if (!available || !parkedVerified()) { closeWeb(); return }
+        cancelSizeTap();resetMusicTransition()
+        stopGrip()
+        musicMotion?.cancel()
+        panel.minimizeMusic()
+        panel.visibility=View.GONE
+        invalidate()
+        webPanel=null
+        musicExpanded=false
+        setOpen(true)
+    }
+
     private fun closeWeb() {
         removeCallbacks(parkingWatchdog)
-        val panel = webPanel ?: return
-        webPanel = null
-        removeView(panel)
-        panel.release()
+        cancelSizeTap();resetMusicTransition()
+        stopGrip();musicMotion?.cancel()
+        val panels=listOfNotNull(webPanel,musicPanel).distinct()
+        if(panels.isEmpty())return
+        webPanel=null
+        musicPanel=null
+        musicExpanded=false
+        musicMetadata.stop()
+        panels.forEach { removeView(it);it.release() }
         setOpen(available)
+    }
+
+    override fun onDetachedFromWindow() {
+        closeWeb()
+        removeCallbacks(ftClock)
+        hideFtPlayer()
+        ftPlayer.update(null)
+        dashboardWidgets?.setMusic(null)
+        super.onDetachedFromWindow()
     }
 
     /** QDLink supplies raw touch frames, not Android window events. */
@@ -1309,8 +1658,8 @@ internal class CarLauncherView(
             toolType = MotionEvent.TOOL_TYPE_FINGER
         } }.toTypedArray()
         val coords = e.pointers.map { p -> MotionEvent.PointerCoords().apply {
-            x = p.x
-            y = p.y
+            x = p.x - panel.x
+            y = p.y - panel.y
             pressure = 1f
             size = 1f
         } }.toTypedArray()
@@ -1397,6 +1746,14 @@ internal class CarLauncherView(
     }
 
     fun handleTouch(e: TouchPointers.Event) {
+        if (ftPlayer.visibility == View.VISIBLE) {
+            if (!available || !open || !parkedVerified()) {
+                hideFtPlayer()
+                return
+            }
+            if (ftPlayer.consume(e)) return
+        }
+        if(musicTransition!=null)return
         if (e.action == MotionEvent.ACTION_DOWN) {
             settingsMotionGesture = settingsMotion?.isAnimating == true
         }
@@ -1408,7 +1765,19 @@ internal class CarLauncherView(
             }
             return
         }
-        if (e.action == MotionEvent.ACTION_DOWN) webGesture = webPanel != null
+        val desk = deskEditor
+        if (desk != null && desk.editing) {
+            pressedTarget = null
+            desk.handle(e, e.pointers.firstOrNull()?.let { contains(toggle,it) } == true)
+            return
+        }
+        if(musicDrag(e)){webGesture=false;return}
+        if (e.action == MotionEvent.ACTION_DOWN) {
+            val panel=webPanel
+            val point=e.pointers.firstOrNull()
+            webGesture=panel!=null && (panel!==musicPanel || musicExpanded ||
+                point?.let { it.x>=panel.x && it.x<panel.x+panel.width && it.y>=panel.y && it.y<panel.y+panel.height }==true)
+        }
         if (webGesture) {
             sendWebTouch(e)
             if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) webGesture = false
@@ -1429,6 +1798,14 @@ internal class CarLauncherView(
                 settingsGesture = false
             }
 
+            return
+        }
+        if (desk?.handle(e, e.pointers.firstOrNull()?.let { contains(toggle,it) } == true) == true) {
+            pressedTarget = null
+            return
+        }
+        if(dashboardWidgets?.handleMusicFirst(e)==true){
+            pressedTarget=null
             return
         }
         if (iconController?.handle(
@@ -1467,6 +1844,7 @@ internal class CarLauncherView(
                 open && contains(autoTile, p) -> autoTile
                 open && contains(browserTile, p) -> browserTile
                 open && contains(youtubeTile, p) -> youtubeTile
+                open && contains(musicTile, p) -> musicTile
                 else -> null
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> pressedTarget = null
@@ -1483,6 +1861,7 @@ internal class CarLauncherView(
                         autoTile -> showAuto()
                         browserTile -> openWeb(false)
                         youtubeTile -> openWeb(true)
+                        musicTile -> if (useAutoPlayer) showFtPlayer(false) else openMusic(fromWidget = false)
                         settingsTile -> showSettingsWithMotion()
                         settingsClose -> hideSettingsWithMotion()
                         else -> Unit

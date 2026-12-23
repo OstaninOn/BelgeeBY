@@ -3,4 +3,5 @@
 <resources>
     <usb-accessory manufacturer="Neusoft" model="QDriveLink" />
     <usb-accessory manufacturer="AndroidLink" model="AndroidLink" />
+    <usb-accessory manufacturer="Carbit" model="CarbitDriverOversea" />
 </resources>

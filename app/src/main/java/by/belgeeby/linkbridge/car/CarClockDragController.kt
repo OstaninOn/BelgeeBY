@@ -9,13 +9,12 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.*
 
-/** Moves existing clock layers together and the logo independently. No projection changes. */
+/** Moves the clock, date and logo independently. No projection changes. */
 internal class CarClockDragController(
     private val host: FrameLayout,
     private val prefs: SharedPreferences,
     private val row: View,
-    private val frame: View,
-    private val clock: CarClockView,
+    dateView: View,
     logoView: View,
     private val canEdit: () -> Boolean,
     private val onActivated: () -> Unit,
@@ -25,9 +24,10 @@ internal class CarClockDragController(
         var dx = 0f
         var dy = 0f
     }
-    private val clocks = Group("clockPosition", listOf(row, frame))
+    private val clocks = Group("clockPosition", listOf(row))
+    private val date = Group("datePosition", listOf(dateView))
     private val logo = Group("logoPosition", listOf(logoView))
-    private val groups = listOf(clocks, logo)
+    private val groups = listOf(date, clocks, logo)
     private val slop = ViewConfiguration.get(host.context).scaledTouchSlop.toFloat()
     private val amplitude = 2.5f * host.resources.displayMetrics.density
     private var candidate: Group? = null
@@ -40,31 +40,11 @@ internal class CarClockDragController(
     private var startY = 0f
     private var wiggleStart = 0L
 
-    // Bounds of the visible analogue dial/date, not the large transparent clock row.
-    private fun localBounds(view: View): RectF {
-        val w = view.width.toFloat()
-        val h = view.height.toFloat()
-        if (view !== row) return RectF(0f, 0f, w, h)
-        if (clock.clockStyle.isAnalog) {
-            val dial = min(h * .97f, w * (if (clock.showDate) .48f else .97f))
-            val dateWidth = if (clock.showDate) min(w * .50f, dial * 1.65f) else 0f
-            val gap = if (clock.showDate) min(h * .11f, w * .035f) else 0f
-            val total = dial + gap + dateWidth
-            return RectF((w-total)/2f, (h-dial)/2f, (w+total)/2f, (h+dial)/2f)
-        }
-        if (!clock.showDate) {
-            // Conservative content box for the time-only digital styles.
-            val content = min(w, h * 2.8f)
-            return RectF((w-content)/2f, 0f, (w+content)/2f, h)
-        }
-        return RectF(0f, 0f, w, h)
-    }
-
     private fun bounds(group: Group): RectF? {
         var union: RectF? = null
         for (view in group.views) {
             if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) continue
-            val rect = localBounds(view)
+            val rect = if(group===logo) RectF(0f,0f,view.width.toFloat(),view.height.toFloat()) else view.ftLocalInk()
             view.matrix.mapRect(rect)
             // Remove the previous translation, but keep the existing scale and pivot.
             rect.offset(view.left - view.translationX, view.top - view.translationY)
@@ -105,9 +85,11 @@ internal class CarClockDragController(
         }
     }
 
+    var deskActive: () -> Boolean = { false }
+    var onRestored: () -> Unit = {}
     private val refreshTask = Runnable {
-        if (!active && host.isAttachedToWindow && host.width > 0 && host.height > 0) {
-            groups.forEach { restore(it) }
+        if (!active && !deskActive() && host.isAttachedToWindow && host.width > 0 && host.height > 0) {
+            groups.forEach { restore(it) }; onRestored()
         }
     }
 
@@ -175,7 +157,8 @@ internal class CarClockDragController(
                 place(g, g.dx, g.dy)
                 val b = bounds(g)
                 if (b != null) {
-                    prefs.edit()
+                    val editor = prefs.edit()
+                    editor
                         .putFloat("${g.key}X", ((b.centerX() + g.dx) / host.width).coerceIn(0f, 1f))
                         .putFloat("${g.key}Y", ((b.centerY() + g.dy) / host.height).coerceIn(0f, 1f))
                         .apply()
@@ -202,7 +185,7 @@ internal class CarClockDragController(
             val p = e.pointers.firstOrNull() ?: return false
             val x = p.x - host.left
             val y = p.y - host.top
-            val g = groups.firstOrNull { hit(it, x, y) } ?: return false
+            val g = logo.takeIf { hit(it, x, y) } ?: return false
             candidate = g
             pointerId = p.id
             downX = x

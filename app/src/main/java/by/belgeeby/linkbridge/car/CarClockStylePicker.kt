@@ -26,7 +26,7 @@ internal class CarClockStylePicker(
     private lateinit var standardButton: TextView
     private lateinit var customButton: TextView
     private lateinit var palette: CarClockColorPalette
-    private lateinit var colorSample: View
+    private var clearFeedback: (() -> Unit)? = null
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private fun backgroundFor(active: Boolean, fill: Int = 0xFF172127.toInt()) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(8).toFloat()
@@ -59,8 +59,16 @@ internal class CarClockStylePicker(
         })
         colorRow.addView(paletteColumn, LayoutParams(0, -2, 0.62f))
         fun modeButton(title: String) = TextView(context).apply {
-            text = title; textSize = 14f; setTextColor(Color.WHITE)
+            text = title
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setPadding(dp(7), 0, dp(7), 0)
+            maxLines = 2
+            includeFontPadding = false
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
         }
         standardButton = modeButton("Стандарт")
         customButton = modeButton("Выбрать цвет")
@@ -78,54 +86,93 @@ internal class CarClockStylePicker(
             updateColorSelection()
             onColor(color)
         }
-        colorSample = View(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        val buttons = listOf(standardButton, customButton)
+        val skins = buttons.associateWith { FtMenuGlass.glass(false, ::dp) to FtMenuGlass.glass(true, ::dp) }
+        val pulses = buttons.associateWith { FtMenuGlass.pulse(it) }
+        var lit: TextView? = null
+        fun highlight(active: TextView?) {
+            lit = active
+            for (target in buttons) {
+                val skin = skins.getValue(target)
+                target.background = if (target === active) skin.second else skin.first
+                target.setTextColor(if (target === active) 0xFFE0FFED.toInt() else Color.WHITE)
+            }
+        }
+        fun resetFeedback() {
+            for (target in buttons) {
+                pulses.getValue(target).cancel()
+                target.scaleX = 1f
+                target.scaleY = 1f
+            }
+            highlight(null)
+        }
+        clearFeedback = { resetFeedback() }
+        highlight(null)
+        pulses.getValue(standardButton).addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                if (lit === standardButton) highlight(null)
+            }
+        })
+        fun press(target: TextView) {
+            resetFeedback()
+            highlight(target)
+            pulses.getValue(target).start()
+        }
         palette = CarClockColorPalette(context, lastCustomColor) { color ->
+            if (lit != null) highlight(null)
             applyColor(color)
         }
         paletteColumn.addView(palette, LayoutParams(-1, dp(95)).apply { bottomMargin = dp(6) })
-        //paletteColumn.addView(colorSample, LayoutParams(-1, dp(12)).apply { bottomMargin = dp(8) })
-        standardButton.setOnClickListener { applyColor(0) }
+        standardButton.setOnClickListener {
+            press(standardButton)
+            applyColor(0)
+        }
         customButton.setOnClickListener {
+            press(customButton)
             if (selectedColor == 0) applyColor(lastCustomColor)
         }
         updateSelection()
     }
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE) clearFeedback?.invoke()
+    }
+
     private fun addGroup(styles: List<CarClockStyle>, onStyle: (CarClockStyle) -> Unit) {
-        styles.chunked(3).forEach { group ->
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-            group.forEach { style ->
-                val tile = LinearLayout(context).apply {
-                    orientation = VERTICAL; gravity = Gravity.CENTER; setPadding(dp(3),dp(3),dp(3),dp(3))
-                    contentDescription = style.title
-                }
-                val preview = CarClockView(context, thumbnail = true).apply {
-                    clockStyle = style; showDate = false; showFrame = true; customColor = selectedColor
-                }
-                val caption = TextView(context).apply {
-                    text = style.title; textSize = 11f; setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER; maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }
-                tile.addView(preview,LayoutParams(-1,dp(if(style.isAnalog) 88 else 58)))
-                tile.addView(caption,LayoutParams(-1,dp(23)))
-                tile.setOnClickListener { selected = style; updateSelection(); onStyle(style) }
-                previews.add(preview); tiles.add(style to tile)
-                row.addView(tile,LayoutParams(0,-2,1f).apply { leftMargin=dp(2);rightMargin=dp(2) })
+        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        styles.forEach { style ->
+            val tile = LinearLayout(context).apply {
+                orientation = VERTICAL; gravity = Gravity.CENTER; setPadding(dp(3),dp(3),dp(3),dp(3))
+                contentDescription = style.title
             }
-            addView(row,LayoutParams(-1,-2).apply { bottomMargin=dp(5) })
+            val preview = CarClockView(context, thumbnail = true).apply {
+                clockStyle = style; customColor = selectedColor
+            }
+            val caption = TextView(context).apply {
+                text = style.title; textSize = 11f; setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 2
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    setAutoSizeTextTypeUniformWithConfiguration(7,11,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+                }
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            tile.addView(preview,LayoutParams(-1,dp(if(style.isAnalog) 76 else 46)))
+            tile.addView(caption,LayoutParams(-1,dp(26)))
+            tile.setOnClickListener { selected = style; updateSelection(); onStyle(style) }
+            previews.add(preview); tiles.add(style to tile)
+            row.addView(tile,LayoutParams(0,-2,1f).apply { leftMargin=dp(1);rightMargin=dp(1) })
         }
+        addView(row,LayoutParams(-1,-2).apply { bottomMargin=dp(5) })
     }
     private fun updateSelection() {
         tiles.forEach { (style,tile) -> tile.background = backgroundFor(style == selected); tile.isSelected = style == selected }
         updateColorSelection()
     }
     private fun updateColorSelection() {
-        standardButton.background = backgroundFor(selectedColor == 0)
         standardButton.isSelected = selectedColor == 0
-        customButton.background = backgroundFor(selectedColor != 0)
         customButton.isSelected = selectedColor != 0
         palette.visibility = if (selectedColor != 0) View.VISIBLE else View.GONE
-        colorSample.visibility = palette.visibility
-        colorSample.background = backgroundFor(false, lastCustomColor)
     }
 }
